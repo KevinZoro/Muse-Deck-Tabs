@@ -1,0 +1,14 @@
+name: muse_deck
+description: A local Flutter desktop launcher for five independent Muse workspaces.
+publish_to: none
+version: 2.1.0+4
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

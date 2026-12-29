@@ -1,0 +1,33 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+coverage/
+*.iml
+.idea/
+.vscode/
+# macOS / Xcode
+.DS_Store
+**/xcuserdata/
+**/Flutter/ephemeral/
+**/Pods/
+*.app/
+*.dmg
+# Local logs, browser profiles, session data and secrets
+*.log
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.mobileprovision
+id_ed25519*
+.ssh/
+.muse-deck-ssh/
+workspaces*.json
+**/Application Support/
+**/Cookies
+**/Local Storage/
+**/WebKit/
