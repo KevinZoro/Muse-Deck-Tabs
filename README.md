@@ -42,3 +42,12 @@ Windows 版本独立位于 [windows_app/](windows_app/README.md)，复用同一�
 Windows x64 构建入口：进入 windows_app，运行 flutter pub get 与 flutter build windows --release。分发时需要完整 Release 目录。Windows 原生运行和账号登录需在 Windows 设备验证。
 
 Android 可通过 AndroidX WebKit 的 MULTI_PROFILE / WebViewCompat.setProfile 实现类似的隔离。是否支持必须在运行时检查 WebViewFeature.MULTI_PROFILE；不支持的设备不应回退到共享 Cookie 的多账号模式。当前未实现 Android 版。
+
+## 下载 / Downloads
+
+👉 **[前往 GitHub Releases 下载已打包的应用](https://github.com/KevinZoro/Muse-Deck-Tabs/releases)**
+
+- **macOS 2.2.3**：[直接下载 Apple Silicon ZIP](https://github.com/KevinZoro/Muse-Deck-Tabs/releases/download/v2.2.3-macos/Muse-Deck-Tabs-2.2.3-macOS-arm64.zip) · [SHA-256](https://github.com/KevinZoro/Muse-Deck-Tabs/releases/download/v2.2.3-macos/Muse-Deck-Tabs-2.2.3-macOS-arm64.zip.sha256)（macOS 14+，修复新增后侧栏切换失灵）。解压后打开 `.app`；预览版暂未经过 Apple 公证。最新 macOS 源码见 [2.2.3 标签](https://github.com/KevinZoro/Muse-Deck-Tabs/tree/v2.2.3-macos)。
+- **Windows 2.3 预览版**：[直接下载 Windows x64 ZIP](https://github.com/KevinZoro/Muse-Deck-Tabs/releases/download/v2.3.0-windows/Muse-Deck-Tabs-2.3-windows-x64.zip)。解压整个文件夹后运行 `MuseDeckTabs.exe`，不要只复制 EXE；本次 macOS 2.2.3 修复尚未发布为 Windows 构建。
+
+每个 Release 提供对应版本、适用系统及测试说明；如附有 SHA-256 校验文件，请先核对下载包。
