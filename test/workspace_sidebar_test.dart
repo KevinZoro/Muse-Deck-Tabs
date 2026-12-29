@@ -10,15 +10,15 @@ class MemoryCatalog implements WorkspaceCatalog {
   final launches = <String>[];
   bool corrupt;
   MemoryCatalog({int count = 5, this.corrupt = false})
-    : entries = List.generate(
-        count,
-        (i) => WorkspaceEntry(
-          i < 5
-              ? Slot.initial(i + 1)
-              : Slot(i + 1, '工作区 ${two(i + 1)}', '', '', TaskState.ready),
-          i < 5 ? legacyWebId(i + 1) : freshWebId(),
-        ),
-      );
+      : entries = List.generate(
+          count,
+          (i) => WorkspaceEntry(
+            i < 5
+                ? Slot.initial(i + 1)
+                : Slot(i + 1, '工作区 ${two(i + 1)}', '', '', TaskState.ready),
+            i < 5 ? legacyWebId(i + 1) : freshWebId(),
+          ),
+        );
   @override
   Future<List<WorkspaceEntry>> load() async {
     if (corrupt) throw const FormatException();
@@ -45,9 +45,8 @@ class MemoryCatalog implements WorkspaceCatalog {
 
   @override
   Future<List<WorkspaceEntry>> reorder(List<String> ids) async {
-    entries = ids
-        .map((id) => entries.firstWhere((e) => e.webId == id))
-        .toList();
+    entries =
+        ids.map((id) => entries.firstWhere((e) => e.webId == id)).toList();
     return List.of(entries);
   }
 
@@ -107,7 +106,36 @@ class MemoryBrowser extends CatalogBrowser {
   }
 }
 
+class MemoryWindowsBrowser extends MemoryBrowser {
+  @override
+  String get engineName => 'WebView2';
+  @override
+  String get versionLabel => '2.3';
+  @override
+  String get engineHelp => '内嵌的是 Microsoft Edge WebView2，不是完整 Chrome。';
+}
+
 void main() {
+  testWidgets('Windows adapter retains engine identity and new-tab switching',
+      (t) async {
+    await t.binding.setSurfaceSize(const Size(1180, 750));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final catalog = MemoryCatalog(), browser = MemoryWindowsBrowser();
+    await t.pumpWidget(WorkspaceApp(catalog: catalog, browser: browser));
+    await t.pumpAndSettle();
+    expect(find.text('TABS / 2.3'), findsOneWidget);
+    expect(find.text('WebView2 · 独立会话 · 本机存储'), findsOneWidget);
+    expect(find.byKey(const ValueKey('download-settings')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('add-workspace')));
+    await t.pumpAndSettle();
+    expect(browser.state.storeId, catalog.entries.last.webId);
+    await t.tap(find.byKey(const ValueKey('workspace-1')));
+    await t.pumpAndSettle();
+    expect(browser.state.storeId, catalog.entries.first.webId);
+    expect(browser.surfaces, 1);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('Download directory action is available only where supported', (
     t,
   ) async {
@@ -339,12 +367,10 @@ void main() {
       final c = MemoryCatalog(), b = MemoryBrowser();
       await t.pumpWidget(WorkspaceApp(catalog: c, browser: b));
       await t.pumpAndSettle();
-      Color? dot(int id) =>
-          (t
-                      .widget<Container>(find.byKey(ValueKey('status-dot-$id')))
-                      .decoration
-                  as BoxDecoration)
-              .color;
+      Color? dot(int id) => (t
+              .widget<Container>(find.byKey(ValueKey('status-dot-$id')))
+              .decoration as BoxDecoration)
+          .color;
       expect(dot(1), const Color(0xff57d59a));
       expect(dot(2), muted);
       await t.tap(find.byKey(const ValueKey('workspace-2')));
