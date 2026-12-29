@@ -97,7 +97,12 @@ void main() {
     } finally {
       await t.pumpWidget(const SizedBox());
       await t.pump();
+      final errors =
+          await browser.cleanupErrors.timeout(const Duration(seconds: 15));
       await server.close(force: true);
+      expect(errors, isEmpty,
+          reason: 'All native environments must dispose successfully');
+      await t.pumpAndSettle();
       // The random QA directory is intentionally not removed while WebView2
       // may still own files. It is under the OS temporary directory.
     }

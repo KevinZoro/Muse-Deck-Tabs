@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart'
+    show ChannelController, InternalChannelController;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:muse_deck/workspace.dart';
 import 'package:muse_deck/workspace_app.dart';
@@ -38,6 +41,24 @@ class WindowsCatalogBrowser extends CatalogBrowser {
   String _selected = '';
   int _serial = 0;
   bool _disposed = false;
+  final _cleanupDone = Completer<List<Object>>();
+  Future<List<Object>> get cleanupErrors => _cleanupDone.future;
+
+  // In flutter_inappwebview_windows 0.6.0, create() registers the Dart
+  // environment channel using the factory's id instead of the new env.id.
+  // Native WebView2 uses env.id (including disposal), so bind the actual
+  // per-environment channel before a view is created. Remove this shim when
+  // the pinned upstream plugin corrects create().
+  void _bindEnvironmentChannel(WebViewEnvironment environment) {
+    final platform = environment.platform as ChannelController;
+    final name =
+        'com.pichillilorenzo/flutter_webview_environment_${environment.id}';
+    if (platform.channel?.name == name) return;
+    platform.channel?.setMethodCallHandler(null);
+    platform.channel = MethodChannel(name);
+    platform.initMethodCallHandler();
+  }
+
   WindowsCatalogBrowser({required this.root, this.initialUrl = museUrl});
 
   @override
@@ -100,6 +121,7 @@ class WindowsCatalogBrowser extends CatalogBrowser {
         await folder.create(recursive: true);
         final environment = await WebViewEnvironment.create(
             settings: WebViewEnvironmentSettings(userDataFolder: folder.path));
+        _bindEnvironmentChannel(environment);
         if (_disposed) {
           await environment.dispose();
           return;
@@ -386,10 +408,18 @@ class WindowsCatalogBrowser extends CatalogBrowser {
     }
     // Release environments only after their mounted Flutter views have been disposed.
     final environments = List.of(_environments);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final errors = <Object>[];
       for (final env in environments) {
-        unawaited(env.dispose());
+        try {
+          await env.dispose();
+        } catch (error) {
+          errors.add(error);
+          debugPrint(
+              'WebView2 environment cleanup failed: ${error.runtimeType}');
+        }
       }
+      _cleanupDone.complete(errors);
     });
     super.dispose();
   }

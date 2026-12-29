@@ -10,6 +10,7 @@ dependencies:
   muse_deck:
     path: ..
   flutter_inappwebview: 6.1.5
+  flutter_inappwebview_platform_interface: 1.3.0+1
 dev_dependencies:
   flutter_test:
     sdk: flutter
