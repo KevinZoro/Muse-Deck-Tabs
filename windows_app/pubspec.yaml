@@ -1,0 +1,20 @@
+name: muse_deck_windows
+description: Muse Deck Tabs desktop client for Windows with isolated WebView2 profiles.
+publish_to: none
+version: 2.3.0+6
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  muse_deck:
+    path: ..
+  flutter_inappwebview: 6.1.5
+  flutter_inappwebview_platform_interface: 1.3.0+1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

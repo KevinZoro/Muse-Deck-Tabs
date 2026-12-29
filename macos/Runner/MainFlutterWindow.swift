@@ -24,6 +24,9 @@ final class MuseBrowserFactory: NSObject, FlutterPlatformViewFactory {
       case "reload": pane.reload()
       case "home": pane.openHome()
       case "closePopup": pane.closePopup()
+      case "downloadSettings":
+        pane.showDownloadSettings { result(pane.snapshot()) }
+        return
       case "state": break
       default: result(FlutterMethodNotImplemented); return
       }
