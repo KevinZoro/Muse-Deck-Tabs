@@ -13,16 +13,21 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
   private var errors: [UUID:String] = [:]
   private var loadedViews = Set<ObjectIdentifier>()
   private var downloads: [WKDownload] = []
+  private struct DownloadRecord { let store: UUID; var destination: URL? }
+  private var downloadRecords: [ObjectIdentifier: DownloadRecord] = [:]
+  private var downloadNotices: [UUID:String] = [:]
+  private let downloadDirectory: URL?
   private(set) var selected: UUID
   var changed: (([String:Any])->Void)?
   private var observations: [ObjectIdentifier:[NSKeyValueObservation]] = [:]
 
   // Test harness may provide fresh UUIDs and a loopback fixture; production uses defaults.
-  init(identifiers: [UUID] = BrowserPane.stores, initialURL: URL = BrowserPane.home) {
+  init(identifiers: [UUID] = BrowserPane.stores, initialURL: URL = BrowserPane.home, downloadDirectory: URL? = nil) {
     precondition(!identifiers.isEmpty && Set(identifiers).count == identifiers.count)
     self.selected = identifiers[0]
     self.identifiers = identifiers
     self.initialURL = initialURL
+    self.downloadDirectory = downloadDirectory
     super.init(frame: .zero)
     wantsLayer = true
     layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
@@ -144,6 +149,7 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         return loadedViews.contains(ObjectIdentifier(top)) && !top.isLoading && (errors[id] ?? "").isEmpty
       }.map { $0.uuidString.lowercased() },
       "failedIds": identifiers.filter { !(errors[$0] ?? "").isEmpty }.map { $0.uuidString.lowercased() },
+      "notice": downloadNotices[selected] ?? "",
       "error": errors[selected] ?? ""
     ]
   }
@@ -158,7 +164,8 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     decisionHandler(navigationAction.shouldPerformDownload ? .download : .allow)
   }
   func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler:@escaping (WKNavigationResponsePolicy)->Void) {
-    decisionHandler(navigationResponse.canShowMIMEType ? .allow : .download)
+    let disposition = (navigationResponse.response as? HTTPURLResponse)?.value(forHTTPHeaderField:"Content-Disposition")?.lowercased() ?? ""
+    decisionHandler(!navigationResponse.canShowMIMEType || disposition.split(separator:";").first?.trimmingCharacters(in:.whitespaces) == "attachment" ? .download : .allow)
   }
   func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation:WKNavigation!) {
     loadedViews.remove(ObjectIdentifier(webView))
@@ -212,18 +219,79 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     a.accessoryView=field; a.addButton(withTitle:"确定"); a.addButton(withTitle:"取消")
     if let w=window { a.beginSheetModal(for:w) { completionHandler($0 == .alertFirstButtonReturn ? field.stringValue:nil) } } else { completionHandler(nil) }
   }
-  func webView(_ webView:WKWebView, navigationAction:WKNavigationAction, didBecome download:WKDownload) { register(download) }
-  func webView(_ webView:WKWebView, navigationResponse:WKNavigationResponse, didBecome download:WKDownload) { register(download) }
-  private func register(_ download:WKDownload) { downloads.append(download); download.delegate=self }
-  func download(_ download:WKDownload, decideDestinationUsing response:URLResponse, suggestedFilename:String, completionHandler:@escaping (URL?)->Void) {
-    let panel=NSSavePanel()
-    panel.nameFieldStringValue=URL(fileURLWithPath:suggestedFilename).lastPathComponent
-    let complete:(NSApplication.ModalResponse)->Void = { result in
-      guard result == .OK, let url=panel.url, !FileManager.default.fileExists(atPath:url.path) else { completionHandler(nil); return }
-      completionHandler(url)
+  func webView(_ webView:WKWebView, navigationAction:WKNavigationAction, didBecome download:WKDownload) { register(download, from:webView) }
+  func webView(_ webView:WKWebView, navigationResponse:WKNavigationResponse, didBecome download:WKDownload) { register(download, from:webView) }
+
+  private func register(_ download:WKDownload, from view:WKWebView) {
+    guard let store=index(view) else { download.cancel { _ in }; return }
+    let key=ObjectIdentifier(download)
+    if downloadRecords[key] == nil {
+      downloads.append(download)
+      downloadRecords[key]=DownloadRecord(store:store,destination:nil)
     }
-    if let w=window { panel.beginSheetModal(for:w,completionHandler:complete) } else { completionHandler(nil) }
+    download.delegate=self
+    if view.url != nil && !(view.title ?? "").isEmpty { loadedViews.insert(ObjectIdentifier(view)) }
+    downloadNotices[store]="正在准备下载…"
+    publish()
   }
-  func downloadDidFinish(_ download:WKDownload) { downloads.removeAll { $0 === download } }
-  func download(_ download:WKDownload, didFailWithError error:Error, resumeData:Data?) { downloads.removeAll { $0 === download }; issue(selected,"下载未完成，请重试。") }
+
+  // User-triggered downloads go to a dedicated folder. Never overwrite or open
+  // a downloaded file, and report the result to its originating workspace.
+  private func destination(_ suggested:String) throws -> URL {
+    let fm=FileManager.default
+    let folder:URL
+    if let testFolder=downloadDirectory { folder=testFolder }
+    else {
+      guard let base=fm.urls(for:.downloadsDirectory,in:.userDomainMask).first else {
+        throw CocoaError(.fileNoSuchFile)
+      }
+      folder=base.appendingPathComponent("Muse Deck Tabs",isDirectory:true)
+    }
+    try fm.createDirectory(at:folder,withIntermediateDirectories:true)
+    let raw=URL(fileURLWithPath:suggested).lastPathComponent
+    let clean=raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && $0 != "/" && $0 != "\\" }
+    let filename=String(String.UnicodeScalarView(clean)).trimmingCharacters(in:.whitespacesAndNewlines)
+    let portable=(filename.isEmpty || filename.hasPrefix(".")) ? "download" : String(filename.prefix(100))
+    let base=(portable as NSString).deletingPathExtension
+    let ext=(portable as NSString).pathExtension
+    let reserved=Set(downloadRecords.values.compactMap { $0.destination?.path })
+    for n in 0..<10000 {
+      let stem=n==0 ? base : "\(base) (\(n))"
+      let candidate=folder.appendingPathComponent(ext.isEmpty ? stem : "\(stem).\(ext)",isDirectory:false)
+      if !fm.fileExists(atPath:candidate.path) && !reserved.contains(candidate.path) { return candidate }
+    }
+    throw CocoaError(.fileWriteFileExists)
+  }
+
+  func download(_ download:WKDownload, decideDestinationUsing response:URLResponse, suggestedFilename:String, completionHandler:@escaping (URL?)->Void) {
+    let key=ObjectIdentifier(download)
+    guard var rec=downloadRecords[key] else {completionHandler(nil);return}
+    do {
+      let url=try destination(suggestedFilename)
+      rec.destination=url
+      downloadRecords[key]=rec
+      downloadNotices[rec.store]="正在下载：\(url.lastPathComponent)"
+      publish()
+      completionHandler(url)
+    } catch {
+      downloadNotices[rec.store]="无法写入下载目录，请检查权限。"
+      publish();completionHandler(nil)
+    }
+  }
+
+  func downloadDidFinish(_ download:WKDownload) {
+    if let rec=downloadRecords.removeValue(forKey:ObjectIdentifier(download)) {
+      downloadNotices[rec.store]="已保存：\(rec.destination?.lastPathComponent ?? "文件") · 下载/Muse Deck Tabs"
+    }
+    downloads.removeAll { $0 === download }
+    publish()
+  }
+
+  func download(_ download:WKDownload, didFailWithError error:Error, resumeData:Data?) {
+    if let rec=downloadRecords.removeValue(forKey:ObjectIdentifier(download)) {
+      downloadNotices[rec.store]="下载失败或取消，请重试。"
+    }
+    downloads.removeAll { $0 === download }
+    publish()
+  }
 }
