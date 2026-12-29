@@ -50,24 +50,28 @@ class PaneState {
     this.failedIds = const {},
   });
   factory PaneState.decode(Map m) => PaneState(
-        storeId: m['storeId'] as String? ?? '',
-        url: m['url'] as String? ?? '',
-        error: m['error'] as String? ?? '',
-        loading: m['loading'] == true,
-        canBack: m['canBack'] == true,
-        canForward: m['canForward'] == true,
-        popupCount: m['popupCount'] as int? ?? 0,
-        startedIds:
-            (m['startedIds'] as List? ?? const []).whereType<String>().toSet(),
-        readyIds:
-            (m['readyIds'] as List? ?? const []).whereType<String>().toSet(),
-        failedIds:
-            (m['failedIds'] as List? ?? const []).whereType<String>().toSet(),
-      );
+    storeId: m['storeId'] as String? ?? '',
+    url: m['url'] as String? ?? '',
+    error: m['error'] as String? ?? '',
+    loading: m['loading'] == true,
+    canBack: m['canBack'] == true,
+    canForward: m['canForward'] == true,
+    popupCount: m['popupCount'] as int? ?? 0,
+    startedIds: (m['startedIds'] as List? ?? const [])
+        .whereType<String>()
+        .toSet(),
+    readyIds: (m['readyIds'] as List? ?? const []).whereType<String>().toSet(),
+    failedIds: (m['failedIds'] as List? ?? const [])
+        .whereType<String>()
+        .toSet(),
+  );
 }
 
 abstract class CatalogBrowser extends ChangeNotifier {
   PaneState get state;
+  String get engineName => 'WebKit';
+  String get versionLabel => '2.2';
+  String get engineHelp => '内嵌的是 macOS WebKit，不是 Chrome。';
   Widget surface(VoidCallback ready);
   Future<void> action(String method, [Object? args]);
 }
@@ -88,9 +92,9 @@ class NativeCatalogBrowser extends CatalogBrowser {
   }
   @override
   Widget surface(VoidCallback ready) => AppKitView(
-        viewType: 'dev.ttplayai.musedeck/webkit',
-        onPlatformViewCreated: (_) => ready(),
-      );
+    viewType: 'dev.ttplayai.musedeck/webkit',
+    onPlatformViewCreated: (_) => ready(),
+  );
   @override
   Future<void> action(String method, [Object? args]) async {
     final data = await channel.invokeMapMethod<String, dynamic>(method, args);
@@ -120,34 +124,34 @@ class WorkspaceApp extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) => MaterialApp(
-        title: 'Muse Deck Tabs',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          brightness: Brightness.dark,
-          fontFamily: previewFont,
-          scaffoldBackgroundColor: bg,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: accent,
-            brightness: Brightness.dark,
-            surface: panel,
-          ).copyWith(primary: accent, onPrimary: bg, outline: line),
-          inputDecorationTheme: InputDecorationTheme(
-            isDense: true,
-            filled: true,
-            fillColor: bg,
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: line),
-            ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          ),
-          tooltipTheme: const TooltipThemeData(
-            waitDuration: Duration(milliseconds: 450),
-          ),
+    title: 'Muse Deck Tabs',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      fontFamily: previewFont,
+      scaffoldBackgroundColor: bg,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: accent,
+        brightness: Brightness.dark,
+        surface: panel,
+      ).copyWith(primary: accent, onPrimary: bg, outline: line),
+      inputDecorationTheme: InputDecorationTheme(
+        isDense: true,
+        filled: true,
+        fillColor: bg,
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: line),
         ),
-        home: _Home(catalog: catalog, browser: browser),
-      );
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      tooltipTheme: const TooltipThemeData(
+        waitDuration: Duration(milliseconds: 450),
+      ),
+    ),
+    home: _Home(catalog: catalog, browser: browser),
+  );
 }
 
 class _Home extends StatefulWidget {
@@ -235,7 +239,8 @@ class _HomeState extends State<_Home> {
     if (!mounted) return;
     if (!addressFocus.hasFocus &&
         pane.storeId == selected &&
-        pane.url.isNotEmpty) address.text = pane.url;
+        pane.url.isNotEmpty)
+      address.text = pane.url;
     setState(() {});
   }
 
@@ -266,7 +271,8 @@ class _HomeState extends State<_Home> {
 
   void _nameTap(WorkspaceEntry entry) {
     final now = DateTime.now();
-    final doubleClick = lastNameTapId == entry.webId &&
+    final doubleClick =
+        lastNameTapId == entry.webId &&
         lastNameTapAt != null &&
         now.difference(lastNameTapAt!) <= const Duration(milliseconds: 350);
     if (doubleClick && !busy && !editing && !renaming) {
@@ -283,8 +289,10 @@ class _HomeState extends State<_Home> {
     lastNameTapId = null;
     lastNameTapAt = null;
     renameText.text = entry.slot.name;
-    renameText.selection =
-        TextSelection(baseOffset: 0, extentOffset: renameText.text.length);
+    renameText.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: renameText.text.length,
+    );
     setState(() {
       renameId = entry.webId;
       message = '';
@@ -318,8 +326,10 @@ class _HomeState extends State<_Home> {
     setState(() => busy = true);
     try {
       final slot = entry.slot;
-      final records = await widget.catalog.save(entry.webId,
-          Slot(slot.id, name, slot.purpose, slot.note, slot.state));
+      final records = await widget.catalog.save(
+        entry.webId,
+        Slot(slot.id, name, slot.purpose, slot.note, slot.state),
+      );
       if (!mounted) return;
       renameFocus.unfocus();
       setState(() {
@@ -388,7 +398,8 @@ class _HomeState extends State<_Home> {
     if (oldIndex < 0 ||
         oldIndex >= entries.length ||
         newIndex < 0 ||
-        newIndex > entries.length) return;
+        newIndex > entries.length)
+      return;
     if (newIndex > oldIndex) newIndex--;
     if (oldIndex == newIndex) return;
     final previous = entries;
@@ -426,7 +437,11 @@ class _HomeState extends State<_Home> {
     setState(() => openingChrome = true);
     try {
       await widget.catalog.launchChrome(selected!);
-      if (mounted) setState(() => message = '已打开独立 Chrome；与内嵌 WebKit 登录资料不互通。');
+      if (mounted)
+        setState(
+          () => message =
+              '已打开独立 Chrome；与内嵌 ${widget.browser.engineName} 登录资料不互通。',
+        );
     } on LaunchIssue catch (e) {
       if (mounted) setState(() => message = e.message);
     } catch (_) {
@@ -542,8 +557,8 @@ class _HomeState extends State<_Home> {
                                   '编辑工作区',
                                   e != null && loaded && !busy && !renaming
                                       ? () => setState(
-                                            () => panelMode = editing ? 0 : 1,
-                                          )
+                                          () => panelMode = editing ? 0 : 1,
+                                        )
                                       : null,
                                   key: const ValueKey('edit-workspace'),
                                 ),
@@ -561,8 +576,8 @@ class _HomeState extends State<_Home> {
                                     key: const ValueKey('chrome-fallback'),
                                     onPressed:
                                         e != null && loaded && !openingChrome
-                                            ? _chrome
-                                            : null,
+                                        ? _chrome
+                                        : null,
                                     style: OutlinedButton.styleFrom(
                                       minimumSize: const Size(0, 31),
                                       padding: const EdgeInsets.symmetric(
@@ -695,16 +710,17 @@ class _HomeState extends State<_Home> {
                                             busy: busy,
                                             moveUp: entries.indexOf(e) > 0
                                                 ? () => _reorder(
-                                                      entries.indexOf(e),
-                                                      entries.indexOf(e) - 1,
-                                                    )
+                                                    entries.indexOf(e),
+                                                    entries.indexOf(e) - 1,
+                                                  )
                                                 : null,
-                                            moveDown: entries.indexOf(e) <
+                                            moveDown:
+                                                entries.indexOf(e) <
                                                     entries.length - 1
                                                 ? () => _reorder(
-                                                      entries.indexOf(e),
-                                                      entries.indexOf(e) + 2,
-                                                    )
+                                                    entries.indexOf(e),
+                                                    entries.indexOf(e) + 2,
+                                                  )
                                                 : null,
                                           )
                                         : _help(),
@@ -732,10 +748,10 @@ class _HomeState extends State<_Home> {
                                     message.isNotEmpty
                                         ? message
                                         : dataError.isNotEmpty
-                                            ? dataError
-                                            : nav && pane.error.isNotEmpty
-                                                ? pane.error
-                                                : 'WebKit · 独立会话 · 本机存储',
+                                        ? dataError
+                                        : nav && pane.error.isNotEmpty
+                                        ? pane.error
+                                        : '${widget.browser.engineName} · 独立会话 · 本机存储',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -768,223 +784,221 @@ class _HomeState extends State<_Home> {
   }
 
   Widget _sidebar(bool compact) => ColoredBox(
-        color: panel,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 54,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 13),
-                child: Row(
-                  mainAxisAlignment: compact
-                      ? MainAxisAlignment.center
-                      : MainAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.layers_outlined,
-                          color: bg, size: 19),
-                    ),
-                    if (!compact) ...[
-                      const SizedBox(width: 9),
-                      const Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Muse Deck',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -.5,
-                              ),
-                            ),
-                            Text(
-                              'TABS / 2.2',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 9,
-                                color: muted,
-                                letterSpacing: .9,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _button(
-                        Icons.keyboard_double_arrow_left,
-                        '折叠侧栏',
-                        busy
-                            ? null
-                            : () {
-                                _cancelRename();
-                                setState(() => collapsed = true);
-                              },
-                        key: const ValueKey('collapse'),
-                      ),
-                    ],
-                  ],
+    color: panel,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 54,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 13),
+            child: Row(
+              mainAxisAlignment: compact
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.layers_outlined, color: bg, size: 19),
                 ),
-              ),
-            ),
-            if (compact)
-              Center(
-                child: _button(
-                  Icons.keyboard_double_arrow_right,
-                  '展开侧栏',
-                  () => setState(() => collapsed = false),
-                  key: const ValueKey('expand'),
-                ),
-              ),
-            const Divider(height: 1, color: line),
-            SizedBox(
-              height: 48,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12),
-                child: Row(
-                  children: [
-                    if (!compact) ...[
-                      Expanded(
-                        child: Text(
-                          '工作区 · ${entries.length}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: muted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                    Expanded(
-                      flex: compact ? 1 : 0,
-                      child: Tooltip(
-                        message: '新增独立工作区',
-                        child: FilledButton(
-                          key: const ValueKey('add-workspace'),
-                          onPressed: loaded &&
-                                  initialSynced &&
-                                  !busy &&
-                                  !editing &&
-                                  !renaming
-                              ? _add
-                              : null,
-                          style: FilledButton.styleFrom(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: compact ? 0 : 10,
-                            ),
-                            minimumSize: Size(compact ? 42 : 60, 31),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                            backgroundColor: accent,
-                            foregroundColor: bg,
-                          ),
-                          child: compact
-                              ? const Icon(Icons.add_rounded, size: 18)
-                              : const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.add_rounded, size: 15),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      '新增',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(
-              child: dataError.isNotEmpty
-                  ? Center(
-                      child:
-                          TextButton(onPressed: _load, child: const Text('重试')),
-                    )
-                  : !loaded
-                      ? const Center(
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                      : Scrollbar(
-                          controller: railScroll,
-                          child: ReorderableListView.builder(
-                            key: const ValueKey('workspace-list'),
-                            scrollController: railScroll,
-                            padding: EdgeInsets.fromLTRB(
-                              compact ? 7 : 9,
-                              0,
-                              compact ? 7 : 9,
-                              10,
-                            ),
-                            buildDefaultDragHandles: false,
-                            itemCount: entries.length,
-                            onReorder: _reorder,
-                            proxyDecorator: (child, index, animation) =>
-                                Material(
-                              elevation: 5,
-                              color: raised,
-                              borderRadius: BorderRadius.circular(8),
-                              child: child,
-                            ),
-                            itemBuilder: (c, i) => _row(entries[i], i, compact),
-                          ),
-                        ),
-            ),
-            const Divider(height: 1, color: line),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 8 : 12,
-                vertical: 12,
-              ),
-              child: compact
-                  ? Center(
-                      child: Tooltip(
-                        message: '每个空间使用独立持久化资料',
-                        child: const Icon(
-                          Icons.shield_outlined,
-                          color: muted,
-                          size: 17,
-                        ),
-                      ),
-                    )
-                  : const Row(
+                if (!compact) ...[
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.shield_outlined, size: 15, color: muted),
-                        SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            '双击改名 · 拖拽排序',
-                            style: TextStyle(color: muted, fontSize: 10),
+                        const Text(
+                          'Muse Deck',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -.5,
+                          ),
+                        ),
+                        Text(
+                          'TABS / ${widget.browser.versionLabel}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: muted,
+                            letterSpacing: .9,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
                     ),
+                  ),
+                  _button(
+                    Icons.keyboard_double_arrow_left,
+                    '折叠侧栏',
+                    busy
+                        ? null
+                        : () {
+                            _cancelRename();
+                            setState(() => collapsed = true);
+                          },
+                    key: const ValueKey('collapse'),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
         ),
-      );
+        if (compact)
+          Center(
+            child: _button(
+              Icons.keyboard_double_arrow_right,
+              '展开侧栏',
+              () => setState(() => collapsed = false),
+              key: const ValueKey('expand'),
+            ),
+          ),
+        const Divider(height: 1, color: line),
+        SizedBox(
+          height: 48,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12),
+            child: Row(
+              children: [
+                if (!compact) ...[
+                  Expanded(
+                    child: Text(
+                      '工作区 · ${entries.length}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: muted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+                Expanded(
+                  flex: compact ? 1 : 0,
+                  child: Tooltip(
+                    message: '新增独立工作区',
+                    child: FilledButton(
+                      key: const ValueKey('add-workspace'),
+                      onPressed:
+                          loaded &&
+                              initialSynced &&
+                              !busy &&
+                              !editing &&
+                              !renaming
+                          ? _add
+                          : null,
+                      style: FilledButton.styleFrom(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: compact ? 0 : 10,
+                        ),
+                        minimumSize: Size(compact ? 42 : 60, 31),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        backgroundColor: accent,
+                        foregroundColor: bg,
+                      ),
+                      child: compact
+                          ? const Icon(Icons.add_rounded, size: 18)
+                          : const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.add_rounded, size: 15),
+                                SizedBox(width: 4),
+                                Text(
+                                  '新增',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: dataError.isNotEmpty
+              ? Center(
+                  child: TextButton(onPressed: _load, child: const Text('重试')),
+                )
+              : !loaded
+              ? const Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : Scrollbar(
+                  controller: railScroll,
+                  child: ReorderableListView.builder(
+                    key: const ValueKey('workspace-list'),
+                    scrollController: railScroll,
+                    padding: EdgeInsets.fromLTRB(
+                      compact ? 7 : 9,
+                      0,
+                      compact ? 7 : 9,
+                      10,
+                    ),
+                    buildDefaultDragHandles: false,
+                    itemCount: entries.length,
+                    onReorder: _reorder,
+                    proxyDecorator: (child, index, animation) => Material(
+                      elevation: 5,
+                      color: raised,
+                      borderRadius: BorderRadius.circular(8),
+                      child: child,
+                    ),
+                    itemBuilder: (c, i) => _row(entries[i], i, compact),
+                  ),
+                ),
+        ),
+        const Divider(height: 1, color: line),
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 12,
+            vertical: 12,
+          ),
+          child: compact
+              ? Center(
+                  child: Tooltip(
+                    message: '每个空间使用独立持久化资料',
+                    child: const Icon(
+                      Icons.shield_outlined,
+                      color: muted,
+                      size: 17,
+                    ),
+                  ),
+                )
+              : const Row(
+                  children: [
+                    Icon(Icons.shield_outlined, size: 15, color: muted),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '双击改名 · 拖拽排序',
+                        style: TextStyle(color: muted, fontSize: 10),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ],
+    ),
+  );
   Widget _row(WorkspaceEntry e, int index, bool compact) {
     final active = e.webId == selected,
         opened = pane.startedIds.contains(e.webId),
@@ -995,24 +1009,24 @@ class _HomeState extends State<_Home> {
     final statusLabel = failed
         ? '加载失败'
         : ready
-            ? '已打开'
-            : opened
-                ? '加载中'
-                : e.slot.state.label;
+        ? '已打开'
+        : opened
+        ? '加载中'
+        : e.slot.state.label;
     final statusColor = failed
         ? const Color(0xfff28a91)
         : ready
-            ? const Color(0xff57d59a)
-            : opened
-                ? const Color(0xffe7ba82)
-                : muted;
+        ? const Color(0xff57d59a)
+        : opened
+        ? const Color(0xffe7ba82)
+        : muted;
     final statusHint = failed
         ? '网页加载失败'
         : ready
-            ? '网页已打开（不代表账户登录状态）'
-            : opened
-                ? '正在加载网页'
-                : '网页未打开';
+        ? '网页已打开（不代表账户登录状态）'
+        : opened
+        ? '正在加载网页'
+        : '网页未打开';
     return Padding(
       key: ValueKey('row-${e.id}'),
       padding: const EdgeInsets.only(bottom: 4),
@@ -1043,17 +1057,28 @@ class _HomeState extends State<_Home> {
                 ? Tooltip(
                     message: '${two(e.id)} · ${e.slot.name} · $statusHint',
                     child: Center(
-                        child:
-                            Column(mainAxisSize: MainAxisSize.min, children: [
-                      _avatar(e, size: 25),
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(two(e.id),
-                            style: TextStyle(
-                                color: tone, fontSize: 9, height: 1.05)),
-                        const SizedBox(width: 3),
-                        _statusDot(e, statusColor, statusHint),
-                      ])
-                    ])),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _avatar(e, size: 25),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                two(e.id),
+                                style: TextStyle(
+                                  color: tone,
+                                  fontSize: 9,
+                                  height: 1.05,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              _statusDot(e, statusColor, statusHint),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   )
                 : Row(
                     children: [
@@ -1068,7 +1093,8 @@ class _HomeState extends State<_Home> {
                               CallbackShortcuts(
                                 bindings: {
                                   const SingleActivator(
-                                      LogicalKeyboardKey.escape): _cancelRename
+                                    LogicalKeyboardKey.escape,
+                                  ): _cancelRename,
                                 },
                                 child: TextField(
                                   key: ValueKey('rename-input-${e.id}'),
@@ -1076,12 +1102,17 @@ class _HomeState extends State<_Home> {
                                   focusNode: renameFocus,
                                   enabled: !busy,
                                   maxLines: 1,
-                                  style:
-                                      const TextStyle(fontSize: 12, color: ink),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: ink,
+                                  ),
                                   decoration: const InputDecoration(
-                                      isDense: true,
-                                      contentPadding: EdgeInsets.symmetric(
-                                          horizontal: 4, vertical: 3)),
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 3,
+                                    ),
+                                  ),
                                   onSubmitted: (_) => _commitRename(e),
                                 ),
                               )
@@ -1099,11 +1130,12 @@ class _HomeState extends State<_Home> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                        color: active ? ink : muted,
-                                        fontWeight: active
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        fontSize: 12.5),
+                                      color: active ? ink : muted,
+                                      fontWeight: active
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      fontSize: 12.5,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1138,23 +1170,26 @@ class _HomeState extends State<_Home> {
                       const SizedBox(width: 4),
                       if (editingName) ...[
                         _rowButton(
-                            Icons.check_rounded,
-                            '保存名称',
-                            busy ? null : () => _commitRename(e),
-                            ValueKey('rename-save-${e.id}')),
+                          Icons.check_rounded,
+                          '保存名称',
+                          busy ? null : () => _commitRename(e),
+                          ValueKey('rename-save-${e.id}'),
+                        ),
                         _rowButton(
-                            Icons.close_rounded,
-                            '取消改名',
-                            busy ? null : _cancelRename,
-                            ValueKey('rename-cancel-${e.id}')),
+                          Icons.close_rounded,
+                          '取消改名',
+                          busy ? null : _cancelRename,
+                          ValueKey('rename-cancel-${e.id}'),
+                        ),
                       ] else ...[
                         _rowButton(
-                            Icons.edit_outlined,
-                            '重命名',
-                            busy || editing || renaming
-                                ? null
-                                : () => _beginRename(e),
-                            ValueKey('rename-${e.id}')),
+                          Icons.edit_outlined,
+                          '重命名',
+                          busy || editing || renaming
+                              ? null
+                              : () => _beginRename(e),
+                          ValueKey('rename-${e.id}'),
+                        ),
                         _statusDot(e, statusColor, statusHint),
                         const SizedBox(width: 3),
                         ReorderableDragStartListener(
@@ -1163,8 +1198,11 @@ class _HomeState extends State<_Home> {
                           enabled: !busy && !renaming,
                           child: const Padding(
                             padding: EdgeInsets.all(5),
-                            child: Icon(Icons.drag_indicator,
-                                size: 15, color: muted),
+                            child: Icon(
+                              Icons.drag_indicator,
+                              size: 15,
+                              color: muted,
+                            ),
                           ),
                         ),
                       ],
@@ -1177,114 +1215,119 @@ class _HomeState extends State<_Home> {
   }
 
   Widget _statusDot(WorkspaceEntry e, Color color, String hint) => Tooltip(
-        message: hint,
-        child: Container(
-            key: ValueKey('status-dot-${e.id}'),
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-      );
+    message: hint,
+    child: Container(
+      key: ValueKey('status-dot-${e.id}'),
+      width: 6,
+      height: 6,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    ),
+  );
 
   Widget _rowButton(
-          IconData icon, String hint, VoidCallback? action, Key key) =>
-      Tooltip(
-        message: hint,
-        child: IconButton(
-            key: key,
-            onPressed: action,
-            icon: Icon(icon, size: 13),
-            constraints: const BoxConstraints.tightFor(width: 22, height: 26),
-            padding: EdgeInsets.zero,
-            style: IconButton.styleFrom(
-                foregroundColor: muted,
-                disabledForegroundColor: line,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap)),
-      );
+    IconData icon,
+    String hint,
+    VoidCallback? action,
+    Key key,
+  ) => Tooltip(
+    message: hint,
+    child: IconButton(
+      key: key,
+      onPressed: action,
+      icon: Icon(icon, size: 13),
+      constraints: const BoxConstraints.tightFor(width: 22, height: 26),
+      padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(
+        foregroundColor: muted,
+        disabledForegroundColor: line,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    ),
+  );
 
   Widget _avatar(WorkspaceEntry e, {required double size}) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: colorFor(e).withAlpha(25),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: colorFor(e).withAlpha(42)),
-        ),
-        child: Icon(
-          e.id <= 5 ? glyphs[e.id - 1] : Icons.layers_outlined,
-          size: size * .5,
-          color: colorFor(e),
-        ),
-      );
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: colorFor(e).withAlpha(25),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: colorFor(e).withAlpha(42)),
+    ),
+    child: Icon(
+      e.id <= 5 ? glyphs[e.id - 1] : Icons.layers_outlined,
+      size: size * .5,
+      color: colorFor(e),
+    ),
+  );
   Widget _button(
     IconData icon,
     String tooltip,
     VoidCallback? action, {
     Key? key,
-  }) =>
-      IconButton(
-        key: key,
-        tooltip: tooltip,
-        onPressed: action,
-        style: IconButton.styleFrom(
-          foregroundColor: ink,
-          disabledForegroundColor: line,
-          minimumSize: const Size(32, 32),
-          padding: const EdgeInsets.all(7),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        icon: Icon(icon, size: 17),
-      );
+  }) => IconButton(
+    key: key,
+    tooltip: tooltip,
+    onPressed: action,
+    style: IconButton.styleFrom(
+      foregroundColor: ink,
+      disabledForegroundColor: line,
+      minimumSize: const Size(32, 32),
+      padding: const EdgeInsets.all(7),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    icon: Icon(icon, size: 17),
+  );
   Widget _help() => SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    '使用指南',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                _button(
-                    Icons.close, '关闭帮助', () => setState(() => panelMode = 0)),
-              ],
+            const Expanded(
+              child: Text(
+                '使用指南',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
             ),
-            const SizedBox(height: 12),
-            const Text(
-              '01 / 在左侧切换工作区',
-              style: TextStyle(color: accent, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            const Text('每个工作区第一次打开时手动登录对应账号。切换不主动刷新。'),
-            const SizedBox(height: 18),
-            const Text(
-              '02 / 随时新增与排序',
-              style: TextStyle(color: accent, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-                '点新增建立独立会话。拖动右侧把手调整顺序；编辑资料中也能上下移动。双击左侧名称或点铅笔可直接改名，Enter 保存、Esc 取消。名称或顺序不会改变登录分区。绿点表示网页已成功加载，不代表账户登录状态。'),
-            const SizedBox(height: 18),
-            const Text(
-              '03 / Chrome 备用',
-              style: TextStyle(color: accent, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '内嵌的是 macOS WebKit，不是 Chrome。若网站拒绝内嵌登录，请使用完整 Chrome，需要独立登录。不会搬运 Cookie，也不会绕过网站限制。',
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              '04 / 本机资料',
-              style: TextStyle(color: accent, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            const Text('任务手记和状态由你手动管理。应用不会读取密码，也不会自动删除工作区。'),
+            _button(Icons.close, '关闭帮助', () => setState(() => panelMode = 0)),
           ],
         ),
-      );
+        const SizedBox(height: 12),
+        const Text(
+          '01 / 在左侧切换工作区',
+          style: TextStyle(color: accent, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        const Text('每个工作区第一次打开时手动登录对应账号。切换不主动刷新。'),
+        const SizedBox(height: 18),
+        const Text(
+          '02 / 随时新增与排序',
+          style: TextStyle(color: accent, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          '点新增建立独立会话。拖动右侧把手调整顺序；编辑资料中也能上下移动。双击左侧名称或点铅笔可直接改名，Enter 保存、Esc 取消。名称或顺序不会改变登录分区。绿点表示网页已成功加载，不代表账户登录状态。',
+        ),
+        const SizedBox(height: 18),
+        const Text(
+          '03 / Chrome 备用',
+          style: TextStyle(color: accent, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '${widget.browser.engineHelp}若网站拒绝内嵌登录，请使用完整 Chrome，需要独立登录。不会搬运 Cookie，也不会绕过网站限制。',
+        ),
+        const SizedBox(height: 18),
+        const Text(
+          '04 / 本机资料',
+          style: TextStyle(color: accent, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        const Text('任务手记和状态由你手动管理。应用不会读取密码，也不会自动删除工作区。'),
+      ],
+    ),
+  );
 }
 
 class _Editor extends StatefulWidget {
@@ -1322,120 +1365,119 @@ class _EditorState extends State<_Editor> {
 
   @override
   Widget build(BuildContext c) => SingleChildScrollView(
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    padding: const EdgeInsets.all(15),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '工作区 ${two(widget.entry.id)}',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+            Expanded(
+              child: Text(
+                '工作区 ${two(widget.entry.id)}',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
                 ),
-                IconButton(
-                  tooltip: '取消编辑',
-                  onPressed: widget.busy ? null : widget.close,
-                  icon: const Icon(Icons.close, size: 16),
-                ),
-              ],
-            ),
-            const SizedBox(height: 7),
-            TextField(
-              key: const ValueKey('workspace-name'),
-              controller: name,
-              maxLength: 32,
-              decoration: InputDecoration(labelText: '名称', errorText: error),
-            ),
-            const SizedBox(height: 5),
-            TextField(
-              controller: purpose,
-              maxLength: 100,
-              decoration: const InputDecoration(labelText: '用途'),
-            ),
-            const SizedBox(height: 12),
-            const Text('任务状态（手动）',
-                style: TextStyle(fontSize: 12, color: muted)),
-            const SizedBox(height: 7),
-            Wrap(
-              spacing: 5,
-              runSpacing: 5,
-              children: [
-                for (final item in TaskState.values)
-                  ChoiceChip(
-                    label: Text(item.label),
-                    selected: state == item,
-                    onSelected: (_) => setState(() => state = item),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 13),
-            TextField(
-              key: const ValueKey('workspace-note'),
-              controller: note,
-              maxLines: 3,
-              maxLength: 1500,
-              decoration: const InputDecoration(
-                labelText: '任务手记',
-                hintText: '不要填写密码。',
               ),
             ),
-            const SizedBox(height: 9),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                key: const ValueKey('workspace-save'),
-                onPressed: widget.busy
-                    ? null
-                    : () {
-                        if (name.text.trim().isEmpty) {
-                          setState(() => error = '请输入名称');
-                          return;
-                        }
-                        widget.save(
-                          widget.entry.slot.edited(
-                            name: name.text,
-                            purpose: purpose.text,
-                            note: note.text,
-                            state: state,
-                          ),
-                        );
-                      },
-                child: const Text('保存'),
-              ),
-            ),
-            const SizedBox(height: 7),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const ValueKey('move-up'),
-                    onPressed: widget.busy ? null : widget.moveUp,
-                    icon: const Icon(Icons.arrow_upward, size: 14),
-                    label: const Text('上移'),
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const ValueKey('move-down'),
-                    onPressed: widget.busy ? null : widget.moveDown,
-                    icon: const Icon(Icons.arrow_downward, size: 14),
-                    label: const Text('下移'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              '名称和排序变更不会改变本工作区的持久化浏览资料。编辑完请保存或取消。',
-              style: TextStyle(fontSize: 11, color: muted, height: 1.5),
+            IconButton(
+              tooltip: '取消编辑',
+              onPressed: widget.busy ? null : widget.close,
+              icon: const Icon(Icons.close, size: 16),
             ),
           ],
         ),
-      );
+        const SizedBox(height: 7),
+        TextField(
+          key: const ValueKey('workspace-name'),
+          controller: name,
+          maxLength: 32,
+          decoration: InputDecoration(labelText: '名称', errorText: error),
+        ),
+        const SizedBox(height: 5),
+        TextField(
+          controller: purpose,
+          maxLength: 100,
+          decoration: const InputDecoration(labelText: '用途'),
+        ),
+        const SizedBox(height: 12),
+        const Text('任务状态（手动）', style: TextStyle(fontSize: 12, color: muted)),
+        const SizedBox(height: 7),
+        Wrap(
+          spacing: 5,
+          runSpacing: 5,
+          children: [
+            for (final item in TaskState.values)
+              ChoiceChip(
+                label: Text(item.label),
+                selected: state == item,
+                onSelected: (_) => setState(() => state = item),
+              ),
+          ],
+        ),
+        const SizedBox(height: 13),
+        TextField(
+          key: const ValueKey('workspace-note'),
+          controller: note,
+          maxLines: 3,
+          maxLength: 1500,
+          decoration: const InputDecoration(
+            labelText: '任务手记',
+            hintText: '不要填写密码。',
+          ),
+        ),
+        const SizedBox(height: 9),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            key: const ValueKey('workspace-save'),
+            onPressed: widget.busy
+                ? null
+                : () {
+                    if (name.text.trim().isEmpty) {
+                      setState(() => error = '请输入名称');
+                      return;
+                    }
+                    widget.save(
+                      widget.entry.slot.edited(
+                        name: name.text,
+                        purpose: purpose.text,
+                        note: note.text,
+                        state: state,
+                      ),
+                    );
+                  },
+            child: const Text('保存'),
+          ),
+        ),
+        const SizedBox(height: 7),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const ValueKey('move-up'),
+                onPressed: widget.busy ? null : widget.moveUp,
+                icon: const Icon(Icons.arrow_upward, size: 14),
+                label: const Text('上移'),
+              ),
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const ValueKey('move-down'),
+                onPressed: widget.busy ? null : widget.moveDown,
+                icon: const Icon(Icons.arrow_downward, size: 14),
+                label: const Text('下移'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          '名称和排序变更不会改变本工作区的持久化浏览资料。编辑完请保存或取消。',
+          style: TextStyle(fontSize: 11, color: muted, height: 1.5),
+        ),
+      ],
+    ),
+  );
 }

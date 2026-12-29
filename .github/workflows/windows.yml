@@ -1,0 +1,66 @@
+name: Windows build and WebView2 smoke
+on:
+  push:
+    branches:
+      - feature/windows-webview2
+      - main
+    paths:
+      - 'windows_app/**'
+      - 'lib/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'windows_app/**'
+      - 'lib/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Flutter SDK
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch 3.44.2 https://github.com/flutter/flutter.git "$env:RUNNER_TEMP/flutter"
+          "$env:RUNNER_TEMP/flutter/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Verify desktop build tools
+        shell: pwsh
+        run: |
+          flutter --version
+          flutter config --enable-windows-desktop
+          flutter precache --windows
+          nuget help
+      - name: Static analysis and unit tests
+        working-directory: windows_app
+        run: |
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub --reporter expanded
+      - name: Build portable Windows release
+        working-directory: windows_app
+        run: flutter build windows --release --no-pub
+      - name: Package complete release directory
+        working-directory: windows_app
+        shell: pwsh
+        run: |
+          $release = "build/windows/x64/runner/Release"
+          if (!(Test-Path "$release/MuseDeckTabs.exe")) { throw "Executable missing" }
+          if (!(Test-Path "$release/flutter_windows.dll")) { throw "Flutter runtime missing" }
+          Copy-Item "../LICENSE" "$release/LICENSE"
+          Copy-Item README.md "$release/README.md"
+          Compress-Archive -Path "$release/*" -DestinationPath "$env:RUNNER_TEMP/Muse-Deck-Tabs-2.3-windows-x64.zip" -Force
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Muse-Deck-Tabs-2.3-windows-x64
+          path: ${{ runner.temp }}/Muse-Deck-Tabs-2.3-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Native WebView2 synthetic isolation test
+        timeout-minutes: 8
+        working-directory: windows_app
+        run: flutter test integration_test/webview2_isolation_test.dart -d windows --reporter expanded

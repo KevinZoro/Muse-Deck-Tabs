@@ -32,3 +32,12 @@
 本项目的自有原创代码采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE) 许可（SPDX: `LicenseRef-MITNC-1.0`）。它对非排除方提供 MIT 风格授权，但不授予 Anthropic 等许可中定义的排除方权利。依据 OSI 的定义，这是源码可见许可（source-available），并非标准 MIT 或 OSI 认可的开源许可证。
 
 第三方依赖及上游模板中已有授权的材料仍遵循各自原始许可证；本许可不改变第三方材料的授权。许可原始模板：[MITNC-1.0](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE)。
+
+
+## Windows 2.3 预览
+
+Windows 版本独立位于 [windows_app/](windows_app/README.md)，复用同一套 Flutter 界面、工作区清单与标识，不改变 macOS 原生 WebKit 实现。Windows 使用 Microsoft Edge WebView2，每个 UUID 对应一个独立持久化数据目录，手动登录、按需加载、切换保留实例。不同系统登录状态不会互相搬运。
+
+Windows x64 构建入口：进入 windows_app，运行 flutter pub get 与 flutter build windows --release。分发时需要完整 Release 目录。Windows 原生运行和账号登录需在 Windows 设备验证。
+
+Android 可通过 AndroidX WebKit 的 MULTI_PROFILE / WebViewCompat.setProfile 实现类似的隔离。是否支持必须在运行时检查 WebViewFeature.MULTI_PROFILE；不支持的设备不应回退到共享 Cookie 的多账号模式。当前未实现 Android 版。

@@ -88,6 +88,36 @@ class DynamicDiskDeck implements WorkspaceCatalog {
       },
     );
   }
+  factory DynamicDiskDeck.windows() {
+    final local = Platform.environment['LOCALAPPDATA'] ?? '';
+    if (!Platform.isWindows || local.isEmpty) {
+      throw const LaunchIssue('请在 Windows 上运行，并确认本机应用数据目录可用。');
+    }
+    return DynamicDiskDeck(
+      Directory('$local/Muse Deck Tabs'),
+      locate: () async {
+        final env = Platform.environment;
+        for (final prefix in [
+          env['ProgramFiles'],
+          env['ProgramFiles(x86)'],
+          env['LOCALAPPDATA'],
+        ]) {
+          if (prefix == null || prefix.isEmpty) continue;
+          final path = '$prefix/Google/Chrome/Application/chrome.exe';
+          if (await File(path).exists()) return path;
+        }
+        return null;
+      },
+      spawn: (path, args) async {
+        await Process.start(
+          path,
+          args,
+          runInShell: false,
+          mode: ProcessStartMode.detached,
+        );
+      },
+    );
+  }
   // A separate manifest preserves V1/V2 files. The original five identities
   // are copied verbatim, while new workspaces get permanent UUIDs.
   File get manifest => File('${root.path}/workspaces-tabs-v21.json');
@@ -189,7 +219,11 @@ class DynamicDiskDeck implements WorkspaceCatalog {
     final id = matches.single.id;
     final executable = await locate();
     if (executable == null)
-      throw const LaunchIssue('未找到 Google Chrome。请将稳定版放入“应用程序”。');
+      throw LaunchIssue(
+        Platform.isWindows
+            ? '未找到 Google Chrome，请先安装稳定版。'
+            : '未找到 Google Chrome。请将稳定版放入“应用程序”。',
+      );
     final profile = Directory(
       '${root.path}/ChromeWorkspaces/workspace-${two(id)}',
     );
