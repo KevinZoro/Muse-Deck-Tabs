@@ -1,7 +1,7 @@
 name: muse_deck
 description: A local Flutter desktop browser for independent Muse workspaces.
 publish_to: none
-version: 2.2.2+7
+version: 2.2.3+8
 environment:
   sdk: '>=3.5.0 <4.0.0'
 dependencies:
