@@ -22,7 +22,9 @@ import WebKit
     w.contentView=pane
     func wait(_ view:WKWebView,_ title:String) async throws {
       for _ in 0..<200 {
-        if !view.isLoading && view.title==title { return }
+        if !view.isLoading && view.title==title,
+           let id=view.configuration.websiteDataStore.identifier,
+           (pane.snapshot()["readyIds"] as? [String] ?? []).contains(id.uuidString.lowercased()) { return }
         try await Task.sleep(nanoseconds:100_000_000)
       }
       throw NSError(domain:"QA timeout: \(title)",code:1)
@@ -67,6 +69,18 @@ import WebKit
         guard marker=="\(i+1)|\(i+1)" else {fatalError("Session crossed")}
       }
       print("PASS all eight view identities preserved after reorder and switch")
+      guard (pane.snapshot()["readyIds"] as? [String] ?? []).count==8 else {fatalError("Ready state lost after switch")}
+      pane.navigate("http://127.0.0.1:\(port)/drop")
+      for _ in 0..<100 {
+        if (pane.snapshot()["failedIds"] as? [String] ?? []).contains(ids[0].uuidString.lowercased()) { break }
+        try await Task.sleep(nanoseconds:100_000_000)
+      }
+      guard (pane.snapshot()["failedIds"] as? [String] ?? []).contains(ids[0].uuidString.lowercased()),
+            !(pane.snapshot()["readyIds"] as? [String] ?? []).contains(ids[0].uuidString.lowercased()) else {fatalError("Failed load displayed ready")}
+      pane.navigate(home.absoluteString)
+      try await wait(pane.current!,"Fixture read")
+      guard (pane.snapshot()["readyIds"] as? [String] ?? []).count==8 else {fatalError("Ready state did not recover")}
+      print("PASS readiness: eight ready, failure clears ready, recovery restores ready")
       if args[2]=="read" {
         // Remove ONLY independently generated QA identifiers.
         // They are never the production BrowserPane.stores.

@@ -86,13 +86,16 @@ class DemoBrowser extends CatalogBrowser {
     if (method == 'configure') ids = List<String>.from(args as List);
     final selected = method == 'selectStore' ? args as String : _state.storeId;
     _state = PaneState(
-        storeId: selected, url: museUrl, startedIds: ids.take(3).toSet());
+        storeId: selected,
+        url: museUrl,
+        startedIds: ids.take(3).toSet(),
+        readyIds: ids.take(3).toSet());
     notifyListeners();
   }
 }
 
 void main() {
-  testWidgets('Real 2.1 Flutter sidebar, 16 sample workspaces, labeled fixture',
+  testWidgets('Real 2.2 Flutter sidebar, 16 sample workspaces, labeled fixture',
       (t) async {
     await t.binding.setSurfaceSize(const Size(1250, 760));
     addTearDown(() => t.binding.setSurfaceSize(null));
@@ -134,10 +137,10 @@ void main() {
       });
     }
 
-    await save('Muse-Deck-Tabs-2.1-preview.png');
-    await t.tap(find.byKey(const ValueKey('edit-workspace')));
+    await save('Muse-Deck-Tabs-2.2-preview.png');
+    await t.tap(find.byKey(const ValueKey('rename-3')));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
-    await save('Muse-Deck-Tabs-2.1-editor.png');
+    await save('Muse-Deck-Tabs-2.2-rename.png');
   });
 }

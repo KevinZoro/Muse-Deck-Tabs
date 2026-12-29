@@ -11,6 +11,7 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
   let initialURL: URL
   private(set) var viewStacks: [UUID:[WKWebView]] = [:]
   private var errors: [UUID:String] = [:]
+  private var loadedViews = Set<ObjectIdentifier>()
   private var downloads: [WKDownload] = []
   private(set) var selected: UUID
   var changed: (([String:Any])->Void)?
@@ -110,6 +111,7 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
   private func removePopup(_ view: WKWebView) {
     guard let i=index(view), viewStacks[i,default:[]].count > 1, viewStacks[i]?.first !== view else { return }
     observations.removeValue(forKey:ObjectIdentifier(view))
+    loadedViews.remove(ObjectIdentifier(view))
     view.stopLoading()
     view.navigationDelegate=nil; view.uiDelegate=nil
     viewStacks[i,default:[]].removeAll { $0 === view }
@@ -137,6 +139,11 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
       "canForward": v?.canGoForward ?? false,
       "popupCount": max(0,viewStacks[selected,default:[]].count-1),
       "startedIds": identifiers.filter { !(viewStacks[$0]?.isEmpty ?? true) }.map { $0.uuidString.lowercased() },
+      "readyIds": identifiers.filter { id in
+        guard let top = viewStacks[id]?.last else { return false }
+        return loadedViews.contains(ObjectIdentifier(top)) && !top.isLoading && (errors[id] ?? "").isEmpty
+      }.map { $0.uuidString.lowercased() },
+      "failedIds": identifiers.filter { !(errors[$0] ?? "").isEmpty }.map { $0.uuidString.lowercased() },
       "error": errors[selected] ?? ""
     ]
   }
@@ -154,19 +161,25 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     decisionHandler(navigationResponse.canShowMIMEType ? .allow : .download)
   }
   func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation:WKNavigation!) {
+    loadedViews.remove(ObjectIdentifier(webView))
     if let i=index(webView) { errors[i]="" }
     publish()
   }
   func webView(_ webView: WKWebView, didCommit navigation:WKNavigation!) { publish() }
-  func webView(_ webView: WKWebView, didFinish navigation:WKNavigation!) { publish() }
+  func webView(_ webView: WKWebView, didFinish navigation:WKNavigation!) {
+    loadedViews.insert(ObjectIdentifier(webView))
+    publish()
+  }
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation:WKNavigation!, withError error:Error) { failed(webView,error) }
   func webView(_ webView: WKWebView, didFail navigation:WKNavigation!, withError error:Error) { failed(webView,error) }
   private func failed(_ v:WKWebView,_ error:Error) {
     let ns=error as NSError
     if ns.domain==NSURLErrorDomain && ns.code==NSURLErrorCancelled { return }
+    loadedViews.remove(ObjectIdentifier(v))
     if let i=index(v) { issue(i,"网页加载失败（\(ns.code)）。请检查网络，或使用完整 Chrome。") }
   }
   func webViewWebContentProcessDidTerminate(_ webView:WKWebView) {
+    loadedViews.remove(ObjectIdentifier(webView))
     if let i=index(webView) { issue(i,"页面进程已退出。请点击刷新恢复。") }
   }
   // The WebKit-provided configuration preserves normal window.opener semantics.
