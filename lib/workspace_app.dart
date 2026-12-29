@@ -33,7 +33,7 @@ const stateTones = [
 Color colorFor(WorkspaceEntry e) => tones[(e.id - 1) % tones.length];
 
 class PaneState {
-  final String storeId, url, error;
+  final String storeId, url, error, notice;
   final bool loading, canBack, canForward;
   final int popupCount;
   final Set<String> startedIds, readyIds, failedIds;
@@ -41,6 +41,7 @@ class PaneState {
     this.storeId = '',
     this.url = '',
     this.error = '',
+    this.notice = '',
     this.loading = false,
     this.canBack = false,
     this.canForward = false,
@@ -53,6 +54,7 @@ class PaneState {
     storeId: m['storeId'] as String? ?? '',
     url: m['url'] as String? ?? '',
     error: m['error'] as String? ?? '',
+    notice: m['notice'] as String? ?? '',
     loading: m['loading'] == true,
     canBack: m['canBack'] == true,
     canForward: m['canForward'] == true,
@@ -70,8 +72,9 @@ class PaneState {
 abstract class CatalogBrowser extends ChangeNotifier {
   PaneState get state;
   String get engineName => 'WebKit';
-  String get versionLabel => '2.2';
+  String get versionLabel => '2.2.3';
   String get engineHelp => '内嵌的是 macOS WebKit，不是 Chrome。';
+  bool get supportsDownloadSettings => false;
   Widget surface(VoidCallback ready);
   Future<void> action(String method, [Object? args]);
 }
@@ -82,6 +85,8 @@ class NativeCatalogBrowser extends CatalogBrowser {
   bool disposed = false;
   @override
   PaneState get state => _state;
+  @override
+  bool get supportsDownloadSettings => true;
   NativeCatalogBrowser() {
     channel.setMethodCallHandler((call) async {
       if (!disposed && call.method == 'changed' && call.arguments is Map) {
@@ -172,12 +177,14 @@ class _HomeState extends State<_Home> {
       collapsed = false,
       openingChrome = false;
   int panelMode = 0;
-  String message = '', dataError = '';
+  String message = '', dataError = '', lastDownloadNotice = '';
   final address = TextEditingController(text: museUrl);
   final addressFocus = FocusNode();
   final railScroll = ScrollController();
   final renameText = TextEditingController();
   final renameFocus = FocusNode();
+  // Uncommitted editor values are kept per workspace, never applied to another tab.
+  final editorDrafts = <String, Slot>{};
   String? renameId, lastNameTapId;
   DateTime? lastNameTapAt;
   bool get renaming => renameId != null;
@@ -237,6 +244,10 @@ class _HomeState extends State<_Home> {
       widget.browser.action('configure', entries.map((e) => e.webId).toList());
   void _changed() {
     if (!mounted) return;
+    if (pane.storeId == selected && pane.notice != lastDownloadNotice) {
+      lastDownloadNotice = pane.notice;
+      if (pane.notice.isNotEmpty) message = '';
+    }
     if (!addressFocus.hasFocus &&
         pane.storeId == selected &&
         pane.url.isNotEmpty)
@@ -257,11 +268,12 @@ class _HomeState extends State<_Home> {
   void _select(WorkspaceEntry e) {
     lastNameTapId = null;
     lastNameTapAt = null;
-    if (!loaded || busy || (editing && e.webId != selected)) return;
+    if (!loaded || busy) return;
     if (renameId == e.webId) return;
     _cancelRename();
     addressFocus.unfocus();
     setState(() {
+      if (editing && selected != e.webId) panelMode = 0;
       selected = e.webId;
       address.text = museUrl;
       message = '';
@@ -334,6 +346,16 @@ class _HomeState extends State<_Home> {
       renameFocus.unfocus();
       setState(() {
         entries = records;
+        final draft = editorDrafts[entry.webId];
+        if (draft != null) {
+          editorDrafts[entry.webId] = Slot(
+            draft.id,
+            name,
+            draft.purpose,
+            draft.note,
+            draft.state,
+          );
+        }
         renameId = null;
         message = '名称已保存，登录会话保持不变。';
       });
@@ -345,7 +367,7 @@ class _HomeState extends State<_Home> {
   }
 
   Future<void> _add() async {
-    if (busy || editing || renaming || !loaded || !initialSynced) return;
+    if (busy || renaming || !loaded || !initialSynced) return;
     setState(() => busy = true);
     try {
       final result = await widget.catalog.add();
@@ -354,12 +376,12 @@ class _HomeState extends State<_Home> {
       setState(() {
         entries = result.entries;
         selected = result.webId;
+        panelMode = 0;
         address.text = museUrl;
         message = '新建工作区，首次打开需手动登录。';
       });
       await _configure();
       await widget.browser.action('selectStore', result.webId);
-      if (mounted) setState(() => panelMode = 1);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && railScroll.hasClients)
           railScroll.animateTo(
@@ -377,12 +399,14 @@ class _HomeState extends State<_Home> {
 
   Future<void> _save(Slot slot) async {
     if (selected == null || busy) return;
+    final id = selected!;
     setState(() => busy = true);
     try {
-      final records = await widget.catalog.save(selected!, slot);
+      final records = await widget.catalog.save(id, slot);
       if (mounted)
         setState(() {
           entries = records;
+          editorDrafts.remove(id);
           panelMode = 0;
           message = '工作区资料已保存。';
         });
@@ -562,6 +586,15 @@ class _HomeState extends State<_Home> {
                                       : null,
                                   key: const ValueKey('edit-workspace'),
                                 ),
+                                if (widget.browser.supportsDownloadSettings)
+                                  _button(
+                                    Icons.folder_open_outlined,
+                                    '下载目录',
+                                    initialSynced
+                                        ? () => _act('downloadSettings')
+                                        : null,
+                                    key: const ValueKey('download-settings'),
+                                  ),
                                 _button(
                                   Icons.help_outline,
                                   '使用指南',
@@ -704,9 +737,14 @@ class _HomeState extends State<_Home> {
                                         ? _Editor(
                                             key: ValueKey('editor-$selected'),
                                             entry: e,
+                                            draft: editorDrafts[e.webId],
+                                            onDraft: (slot) =>
+                                                editorDrafts[e.webId] = slot,
                                             save: _save,
-                                            close: () =>
-                                                setState(() => panelMode = 0),
+                                            close: () => setState(() {
+                                              editorDrafts.remove(e.webId);
+                                              panelMode = 0;
+                                            }),
                                             busy: busy,
                                             moveUp: entries.indexOf(e) > 0
                                                 ? () => _reorder(
@@ -751,6 +789,8 @@ class _HomeState extends State<_Home> {
                                         ? dataError
                                         : nav && pane.error.isNotEmpty
                                         ? pane.error
+                                        : nav && pane.notice.isNotEmpty
+                                        ? pane.notice
                                         : '${widget.browser.engineName} · 独立会话 · 本机存储',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -887,12 +927,7 @@ class _HomeState extends State<_Home> {
                     message: '新增独立工作区',
                     child: FilledButton(
                       key: const ValueKey('add-workspace'),
-                      onPressed:
-                          loaded &&
-                              initialSynced &&
-                              !busy &&
-                              !editing &&
-                              !renaming
+                      onPressed: loaded && initialSynced && !busy && !renaming
                           ? _add
                           : null,
                       style: FilledButton.styleFrom(
@@ -1036,7 +1071,7 @@ class _HomeState extends State<_Home> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('workspace-${e.id}'),
-          onTap: busy || (editing && !active) ? null : () => _select(e),
+          onTap: busy ? null : () => _select(e),
           child: Container(
             height: compact ? 48 : 58,
             decoration: BoxDecoration(
@@ -1122,9 +1157,7 @@ class _HomeState extends State<_Home> {
                                 child: GestureDetector(
                                   key: ValueKey('workspace-title-${e.id}'),
                                   behavior: HitTestBehavior.opaque,
-                                  onTap: busy || (editing && !active)
-                                      ? null
-                                      : () => _nameTap(e),
+                                  onTap: busy ? null : () => _nameTap(e),
                                   child: Text(
                                     e.slot.name,
                                     maxLines: 1,
@@ -1332,6 +1365,8 @@ class _HomeState extends State<_Home> {
 
 class _Editor extends StatefulWidget {
   final WorkspaceEntry entry;
+  final Slot? draft;
+  final ValueChanged<Slot> onDraft;
   final ValueChanged<Slot> save;
   final VoidCallback close;
   final VoidCallback? moveUp, moveDown;
@@ -1339,6 +1374,8 @@ class _Editor extends StatefulWidget {
   const _Editor({
     super.key,
     required this.entry,
+    required this.draft,
+    required this.onDraft,
     required this.save,
     required this.close,
     required this.busy,
@@ -1350,10 +1387,14 @@ class _Editor extends StatefulWidget {
 }
 
 class _EditorState extends State<_Editor> {
-  late final name = TextEditingController(text: widget.entry.slot.name);
-  late final purpose = TextEditingController(text: widget.entry.slot.purpose);
-  late final note = TextEditingController(text: widget.entry.slot.note);
-  late TaskState state = widget.entry.slot.state;
+  Slot get initial => widget.draft ?? widget.entry.slot;
+  late final name = TextEditingController(text: initial.name);
+  late final purpose = TextEditingController(text: initial.purpose);
+  late final note = TextEditingController(text: initial.note);
+  late TaskState state = initial.state;
+  void recordDraft() => widget.onDraft(
+    Slot(widget.entry.id, name.text, purpose.text, note.text, state),
+  );
   String? error;
   @override
   void dispose() {
@@ -1391,12 +1432,14 @@ class _EditorState extends State<_Editor> {
         TextField(
           key: const ValueKey('workspace-name'),
           controller: name,
+          onChanged: (_) => recordDraft(),
           maxLength: 32,
           decoration: InputDecoration(labelText: '名称', errorText: error),
         ),
         const SizedBox(height: 5),
         TextField(
           controller: purpose,
+          onChanged: (_) => recordDraft(),
           maxLength: 100,
           decoration: const InputDecoration(labelText: '用途'),
         ),
@@ -1411,7 +1454,10 @@ class _EditorState extends State<_Editor> {
               ChoiceChip(
                 label: Text(item.label),
                 selected: state == item,
-                onSelected: (_) => setState(() => state = item),
+                onSelected: (_) {
+                  setState(() => state = item);
+                  recordDraft();
+                },
               ),
           ],
         ),
@@ -1419,6 +1465,7 @@ class _EditorState extends State<_Editor> {
         TextField(
           key: const ValueKey('workspace-note'),
           controller: note,
+          onChanged: (_) => recordDraft(),
           maxLines: 3,
           maxLength: 1500,
           decoration: const InputDecoration(
@@ -1474,7 +1521,7 @@ class _EditorState extends State<_Editor> {
         ),
         const SizedBox(height: 12),
         const Text(
-          '名称和排序变更不会改变本工作区的持久化浏览资料。编辑完请保存或取消。',
+          '可随时切换工作区，未保存编辑暂存在本次应用会话中。保存后写入资料，取消则舍弃草稿。名称和排序不会改变登录分区。',
           style: TextStyle(fontSize: 11, color: muted, height: 1.5),
         ),
       ],
