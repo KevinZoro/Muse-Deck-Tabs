@@ -1,5 +1,15 @@
 # Muse Deck Tabs 2.2.3 · 可扩展独立工作区
 
+在一个桌面应用里管理多个独立的 Muse 工作区，切换时保留各自网页与登录会话。
+
+## 实机演示 / Demo
+
+![Muse Deck Tabs macOS 实机操作：在独立工作区间切换](docs/media/muse-deck-switching.gif)
+
+*macOS 2.2 实机录屏，展示同一个窗口内切换多个工作区。为保护隐私，网页会话内容及个人资料已遮挡。最新版 2.2.3 保留同样的侧栏布局，修复了新增工作区后切换失灵的问题。*
+
+[查看静态实机截图](docs/media/muse-deck-screenshot.png) · [下载最新版](#下载--downloads)
+
 ## 如何使用
 使用下方构建命令生成 `Muse Deck Tabs.app`。如已运行旧版 Muse Deck Tabs 2.0，请先退出旧版，再启动 2.2.3。两版使用相同的应用标识，以保留已有的 WebKit 登录资料；旧版文件未覆盖。本地应用面向 Apple Silicon 和 macOS 14 及以上。
 
