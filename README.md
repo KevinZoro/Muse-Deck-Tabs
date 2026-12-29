@@ -32,3 +32,12 @@
 本项目的自有原创代码采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE) 许可（SPDX: `LicenseRef-MITNC-1.0`）。它对非排除方提供 MIT 风格授权，但不授予 Anthropic 等许可中定义的排除方权利。依据 OSI 的定义，这是源码可见许可（source-available），并非标准 MIT 或 OSI 认可的开源许可证。
 
 第三方依赖及上游模板中已有授权的材料仍遵循各自原始许可证；本许可不改变第三方材料的授权。许可原始模板：[MITNC-1.0](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE)。
+
+## 下载 / Downloads
+
+👉 **[前往 GitHub Releases 下载已打包的应用](https://github.com/KevinZoro/Muse-Deck-Tabs/releases)**
+
+- macOS：选择 `macOS-arm64.zip`（Apple Silicon、macOS 14+）。解压后打开 `.app`；预览版暂未经过 Apple 公证。
+- Windows：选择标注 Windows x64 的便携 ZIP（发布后可见）。解压整个文件夹后运行 `MuseDeckTabs.exe`，不要只复制 EXE。
+
+每个 Release 提供对应版本、适用系统及测试说明；如附有 SHA-256 校验文件，请先核对下载包。
