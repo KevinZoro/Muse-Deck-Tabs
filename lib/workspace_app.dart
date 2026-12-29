@@ -36,7 +36,7 @@ class PaneState {
   final String storeId, url, error;
   final bool loading, canBack, canForward;
   final int popupCount;
-  final Set<String> startedIds;
+  final Set<String> startedIds, readyIds, failedIds;
   const PaneState({
     this.storeId = '',
     this.url = '',
@@ -46,6 +46,8 @@ class PaneState {
     this.canForward = false,
     this.popupCount = 0,
     this.startedIds = const {},
+    this.readyIds = const {},
+    this.failedIds = const {},
   });
   factory PaneState.decode(Map m) => PaneState(
         storeId: m['storeId'] as String? ?? '',
@@ -57,6 +59,10 @@ class PaneState {
         popupCount: m['popupCount'] as int? ?? 0,
         startedIds:
             (m['startedIds'] as List? ?? const []).whereType<String>().toSet(),
+        readyIds:
+            (m['readyIds'] as List? ?? const []).whereType<String>().toSet(),
+        failedIds:
+            (m['failedIds'] as List? ?? const []).whereType<String>().toSet(),
       );
 }
 
@@ -166,6 +172,11 @@ class _HomeState extends State<_Home> {
   final address = TextEditingController(text: museUrl);
   final addressFocus = FocusNode();
   final railScroll = ScrollController();
+  final renameText = TextEditingController();
+  final renameFocus = FocusNode();
+  String? renameId, lastNameTapId;
+  DateTime? lastNameTapAt;
+  bool get renaming => renameId != null;
   late final Widget webSurface;
   PaneState get pane => widget.browser.state;
   WorkspaceEntry? get current =>
@@ -239,7 +250,11 @@ class _HomeState extends State<_Home> {
   }
 
   void _select(WorkspaceEntry e) {
+    lastNameTapId = null;
+    lastNameTapAt = null;
     if (!loaded || busy || (editing && e.webId != selected)) return;
+    if (renameId == e.webId) return;
+    _cancelRename();
     addressFocus.unfocus();
     setState(() {
       selected = e.webId;
@@ -249,8 +264,78 @@ class _HomeState extends State<_Home> {
     _act('selectStore', e.webId);
   }
 
+  void _nameTap(WorkspaceEntry entry) {
+    final now = DateTime.now();
+    final doubleClick = lastNameTapId == entry.webId &&
+        lastNameTapAt != null &&
+        now.difference(lastNameTapAt!) <= const Duration(milliseconds: 350);
+    if (doubleClick && !busy && !editing && !renaming) {
+      _beginRename(entry);
+      return;
+    }
+    _select(entry);
+    lastNameTapId = entry.webId;
+    lastNameTapAt = now;
+  }
+
+  void _beginRename(WorkspaceEntry entry) {
+    if (busy || editing || !loaded || renaming) return;
+    lastNameTapId = null;
+    lastNameTapAt = null;
+    renameText.text = entry.slot.name;
+    renameText.selection =
+        TextSelection(baseOffset: 0, extentOffset: renameText.text.length);
+    setState(() {
+      renameId = entry.webId;
+      message = '';
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && renameId == entry.webId) renameFocus.requestFocus();
+    });
+  }
+
+  void _cancelRename() {
+    if (!renaming || busy) return;
+    renameFocus.unfocus();
+    setState(() {
+      renameId = null;
+      message = '';
+    });
+  }
+
+  Future<void> _commitRename(WorkspaceEntry entry) async {
+    if (busy || renameId != entry.webId) return;
+    final name = renameText.text.trim();
+    if (name.isEmpty || name.runes.length > 32) {
+      setState(() => message = '请输入 1–32 个字符的工作区名称。');
+      renameFocus.requestFocus();
+      return;
+    }
+    if (name == entry.slot.name) {
+      _cancelRename();
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      final slot = entry.slot;
+      final records = await widget.catalog.save(entry.webId,
+          Slot(slot.id, name, slot.purpose, slot.note, slot.state));
+      if (!mounted) return;
+      renameFocus.unfocus();
+      setState(() {
+        entries = records;
+        renameId = null;
+        message = '名称已保存，登录会话保持不变。';
+      });
+    } catch (_) {
+      if (mounted) setState(() => message = '改名失败，原资料已保留。请重试。');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _add() async {
-    if (busy || editing || !loaded || !initialSynced) return;
+    if (busy || editing || renaming || !loaded || !initialSynced) return;
     setState(() => busy = true);
     try {
       final result = await widget.catalog.add();
@@ -299,7 +384,7 @@ class _HomeState extends State<_Home> {
   }
 
   Future<void> _reorder(int oldIndex, int newIndex) async {
-    if (busy || !loaded) return;
+    if (busy || renaming || !loaded) return;
     if (oldIndex < 0 ||
         oldIndex >= entries.length ||
         newIndex < 0 ||
@@ -358,6 +443,8 @@ class _HomeState extends State<_Home> {
     addressFocus.dispose();
     address.dispose();
     railScroll.dispose();
+    renameText.dispose();
+    renameFocus.dispose();
     super.dispose();
   }
 
@@ -397,6 +484,11 @@ class _HomeState extends State<_Home> {
             child: LayoutBuilder(
               builder: (c, b) {
                 final compact = collapsed || b.maxWidth < 820;
+                if (compact && renaming && !busy) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && renaming && !busy) _cancelRename();
+                  });
+                }
                 return Row(
                   children: [
                     SizedBox(
@@ -448,7 +540,7 @@ class _HomeState extends State<_Home> {
                                 _button(
                                   Icons.tune_rounded,
                                   '编辑工作区',
-                                  e != null && loaded && !busy
+                                  e != null && loaded && !busy && !renaming
                                       ? () => setState(
                                             () => panelMode = editing ? 0 : 1,
                                           )
@@ -717,7 +809,7 @@ class _HomeState extends State<_Home> {
                               ),
                             ),
                             Text(
-                              'TABS / 2.1',
+                              'TABS / 2.2',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -733,7 +825,12 @@ class _HomeState extends State<_Home> {
                       _button(
                         Icons.keyboard_double_arrow_left,
                         '折叠侧栏',
-                        () => setState(() => collapsed = true),
+                        busy
+                            ? null
+                            : () {
+                                _cancelRename();
+                                setState(() => collapsed = true);
+                              },
                         key: const ValueKey('collapse'),
                       ),
                     ],
@@ -775,10 +872,13 @@ class _HomeState extends State<_Home> {
                         message: '新增独立工作区',
                         child: FilledButton(
                           key: const ValueKey('add-workspace'),
-                          onPressed:
-                              loaded && initialSynced && !busy && !editing
-                                  ? _add
-                                  : null,
+                          onPressed: loaded &&
+                                  initialSynced &&
+                                  !busy &&
+                                  !editing &&
+                                  !renaming
+                              ? _add
+                              : null,
                           style: FilledButton.styleFrom(
                             padding: EdgeInsets.symmetric(
                               horizontal: compact ? 0 : 10,
@@ -875,7 +975,7 @@ class _HomeState extends State<_Home> {
                         SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            '独立会话 · 拖拽排序',
+                            '双击改名 · 拖拽排序',
                             style: TextStyle(color: muted, fontSize: 10),
                           ),
                         ),
@@ -888,7 +988,31 @@ class _HomeState extends State<_Home> {
   Widget _row(WorkspaceEntry e, int index, bool compact) {
     final active = e.webId == selected,
         opened = pane.startedIds.contains(e.webId),
+        ready = pane.readyIds.contains(e.webId),
+        failed = pane.failedIds.contains(e.webId),
+        editingName = renameId == e.webId,
         tone = colorFor(e);
+    final statusLabel = failed
+        ? '加载失败'
+        : ready
+            ? '已打开'
+            : opened
+                ? '加载中'
+                : e.slot.state.label;
+    final statusColor = failed
+        ? const Color(0xfff28a91)
+        : ready
+            ? const Color(0xff57d59a)
+            : opened
+                ? const Color(0xffe7ba82)
+                : muted;
+    final statusHint = failed
+        ? '网页加载失败'
+        : ready
+            ? '网页已打开（不代表账户登录状态）'
+            : opened
+                ? '正在加载网页'
+                : '网页未打开';
     return Padding(
       key: ValueKey('row-${e.id}'),
       padding: const EdgeInsets.only(bottom: 4),
@@ -917,14 +1041,18 @@ class _HomeState extends State<_Home> {
             ),
             child: compact
                 ? Tooltip(
-                    message: '${two(e.id)} · ${e.slot.name}',
+                    message: '${two(e.id)} · ${e.slot.name} · $statusHint',
                     child: Center(
                         child:
                             Column(mainAxisSize: MainAxisSize.min, children: [
                       _avatar(e, size: 25),
-                      Text(two(e.id),
-                          style:
-                              TextStyle(color: tone, fontSize: 9, height: 1.05))
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(two(e.id),
+                            style: TextStyle(
+                                color: tone, fontSize: 9, height: 1.05)),
+                        const SizedBox(width: 3),
+                        _statusDot(e, statusColor, statusHint),
+                      ])
                     ])),
                   )
                 : Row(
@@ -936,17 +1064,49 @@ class _HomeState extends State<_Home> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              e.slot.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: active ? ink : muted,
-                                fontWeight:
-                                    active ? FontWeight.w700 : FontWeight.w500,
-                                fontSize: 12.5,
+                            if (editingName)
+                              CallbackShortcuts(
+                                bindings: {
+                                  const SingleActivator(
+                                      LogicalKeyboardKey.escape): _cancelRename
+                                },
+                                child: TextField(
+                                  key: ValueKey('rename-input-${e.id}'),
+                                  controller: renameText,
+                                  focusNode: renameFocus,
+                                  enabled: !busy,
+                                  maxLines: 1,
+                                  style:
+                                      const TextStyle(fontSize: 12, color: ink),
+                                  decoration: const InputDecoration(
+                                      isDense: true,
+                                      contentPadding: EdgeInsets.symmetric(
+                                          horizontal: 4, vertical: 3)),
+                                  onSubmitted: (_) => _commitRename(e),
+                                ),
+                              )
+                            else
+                              Tooltip(
+                                message: '双击名称改名',
+                                child: GestureDetector(
+                                  key: ValueKey('workspace-title-${e.id}'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: busy || (editing && !active)
+                                      ? null
+                                      : () => _nameTap(e),
+                                  child: Text(
+                                    e.slot.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: active ? ink : muted,
+                                        fontWeight: active
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        fontSize: 12.5),
+                                  ),
+                                ),
                               ),
-                            ),
                             const SizedBox(height: 3),
                             Row(
                               children: [
@@ -961,7 +1121,7 @@ class _HomeState extends State<_Home> {
                                 const SizedBox(width: 5),
                                 Flexible(
                                   child: Text(
-                                    opened ? '已打开' : e.slot.state.label,
+                                    statusLabel,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -976,28 +1136,38 @@ class _HomeState extends State<_Home> {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: stateTones[e.slot.state.index],
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      ReorderableDragStartListener(
-                        key: ValueKey('drag-${e.id}'),
-                        index: index,
-                        enabled: !busy,
-                        child: const Padding(
-                          padding: EdgeInsets.all(5),
-                          child: Icon(
-                            Icons.drag_indicator,
-                            size: 15,
-                            color: muted,
+                      if (editingName) ...[
+                        _rowButton(
+                            Icons.check_rounded,
+                            '保存名称',
+                            busy ? null : () => _commitRename(e),
+                            ValueKey('rename-save-${e.id}')),
+                        _rowButton(
+                            Icons.close_rounded,
+                            '取消改名',
+                            busy ? null : _cancelRename,
+                            ValueKey('rename-cancel-${e.id}')),
+                      ] else ...[
+                        _rowButton(
+                            Icons.edit_outlined,
+                            '重命名',
+                            busy || editing || renaming
+                                ? null
+                                : () => _beginRename(e),
+                            ValueKey('rename-${e.id}')),
+                        _statusDot(e, statusColor, statusHint),
+                        const SizedBox(width: 3),
+                        ReorderableDragStartListener(
+                          key: ValueKey('drag-${e.id}'),
+                          index: index,
+                          enabled: !busy && !renaming,
+                          child: const Padding(
+                            padding: EdgeInsets.all(5),
+                            child: Icon(Icons.drag_indicator,
+                                size: 15, color: muted),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
           ),
@@ -1005,6 +1175,31 @@ class _HomeState extends State<_Home> {
       ),
     );
   }
+
+  Widget _statusDot(WorkspaceEntry e, Color color, String hint) => Tooltip(
+        message: hint,
+        child: Container(
+            key: ValueKey('status-dot-${e.id}'),
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+      );
+
+  Widget _rowButton(
+          IconData icon, String hint, VoidCallback? action, Key key) =>
+      Tooltip(
+        message: hint,
+        child: IconButton(
+            key: key,
+            onPressed: action,
+            icon: Icon(icon, size: 13),
+            constraints: const BoxConstraints.tightFor(width: 22, height: 26),
+            padding: EdgeInsets.zero,
+            style: IconButton.styleFrom(
+                foregroundColor: muted,
+                disabledForegroundColor: line,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap)),
+      );
 
   Widget _avatar(WorkspaceEntry e, {required double size}) => Container(
         width: size,
@@ -1069,7 +1264,8 @@ class _HomeState extends State<_Home> {
               style: TextStyle(color: accent, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
-            const Text('点新增建立独立会话。拖动右侧把手调整顺序；编辑资料中也能上下移动。名称或顺序不会改变登录分区。'),
+            const Text(
+                '点新增建立独立会话。拖动右侧把手调整顺序；编辑资料中也能上下移动。双击左侧名称或点铅笔可直接改名，Enter 保存、Esc 取消。名称或顺序不会改变登录分区。绿点表示网页已成功加载，不代表账户登录状态。'),
             const SizedBox(height: 18),
             const Text(
               '03 / Chrome 备用',

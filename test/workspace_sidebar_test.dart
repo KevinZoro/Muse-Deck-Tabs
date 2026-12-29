@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muse_deck/workspace.dart';
 import 'package:muse_deck/workspace_app.dart';
@@ -76,7 +77,19 @@ class MemoryBrowser extends CatalogBrowser {
     _state = PaneState(
         storeId: selected,
         url: 'https://muse.ai/',
-        startedIds: Set.of(started));
+        startedIds: Set.of(started),
+        readyIds: Set.of(started));
+    notifyListeners();
+  }
+
+  void simulateStatus(
+      {required Set<String> ready, Set<String> failed = const {}}) {
+    _state = PaneState(
+        storeId: _state.storeId,
+        url: _state.url,
+        startedIds: Set.of(started),
+        readyIds: ready,
+        failedIds: failed);
     notifyListeners();
   }
 }
@@ -146,6 +159,78 @@ void main() {
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
   });
+  testWidgets(
+      'Sidebar rename preserves identity and other metadata; escape cancels',
+      (t) async {
+    await t.binding.setSurfaceSize(const Size(1180, 750));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final c = MemoryCatalog(), b = MemoryBrowser();
+    await t.pumpWidget(WorkspaceApp(catalog: c, browser: b));
+    await t.pumpAndSettle();
+    final before = c.entries[1];
+    final calls = List.of(b.calls);
+    await t.tap(find.byKey(const ValueKey('rename-2')));
+    await t.pumpAndSettle();
+    await t.enterText(
+        find.byKey(const ValueKey('rename-input-2')), '  Kevin · 视频  ');
+    await t.tap(find.byKey(const ValueKey('rename-save-2')));
+    await t.pumpAndSettle();
+    expect(c.entries[1].slot.name, 'Kevin · 视频');
+    expect(c.entries[1].webId, before.webId);
+    expect(c.entries[1].slot.purpose, before.slot.purpose);
+    expect(c.entries[1].slot.note, before.slot.note);
+    expect(c.entries[1].slot.state, before.slot.state);
+    expect(b.calls, calls);
+    expect(find.text('Kevin · 视频'), findsOneWidget);
+    // Double click the name, then escape without saving.
+    final title = find.byKey(const ValueKey('workspace-title-2'));
+    await t.tap(title);
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tap(title);
+    await t.pumpAndSettle();
+    final field = find.byKey(const ValueKey('rename-input-2'));
+    expect(field, findsOneWidget);
+    await t.enterText(field, '取消的名字');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(c.entries[1].slot.name, 'Kevin · 视频');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Green only after ready; unopened, loading and failure indicators differ',
+      (t) async {
+    await t.binding.setSurfaceSize(const Size(1180, 750));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final c = MemoryCatalog(), b = MemoryBrowser();
+    await t.pumpWidget(WorkspaceApp(catalog: c, browser: b));
+    await t.pumpAndSettle();
+    Color? dot(int id) =>
+        (t.widget<Container>(find.byKey(ValueKey('status-dot-$id'))).decoration
+                as BoxDecoration)
+            .color;
+    expect(dot(1), const Color(0xff57d59a));
+    expect(dot(2), muted);
+    await t.tap(find.byKey(const ValueKey('workspace-2')));
+    await t.pumpAndSettle();
+    final first = c.entries[0].webId, second = c.entries[1].webId;
+    expect(dot(1), const Color(0xff57d59a));
+    expect(dot(2), const Color(0xff57d59a));
+    b.simulateStatus(ready: {first});
+    await t.pumpAndSettle();
+    expect(dot(2), const Color(0xffe7ba82));
+    b.simulateStatus(ready: {first}, failed: {second});
+    await t.pumpAndSettle();
+    expect(dot(2), const Color(0xfff28a91));
+    b.simulateStatus(ready: {first, second});
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('collapse')));
+    await t.pumpAndSettle();
+    expect(dot(2), const Color(0xff57d59a));
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('Corrupt catalog never opens an unrelated browser partition',
       (t) async {
     final c = MemoryCatalog(corrupt: true), b = MemoryBrowser();
