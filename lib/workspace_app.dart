@@ -71,6 +71,7 @@ class PaneState {
 
 abstract class CatalogBrowser extends ChangeNotifier {
   PaneState get state;
+  bool get supportsDownloadSettings => false;
   Widget surface(VoidCallback ready);
   Future<void> action(String method, [Object? args]);
 }
@@ -81,6 +82,8 @@ class NativeCatalogBrowser extends CatalogBrowser {
   bool disposed = false;
   @override
   PaneState get state => _state;
+  @override
+  bool get supportsDownloadSettings => true;
   NativeCatalogBrowser() {
     channel.setMethodCallHandler((call) async {
       if (!disposed && call.method == 'changed' && call.arguments is Map) {
@@ -561,6 +564,15 @@ class _HomeState extends State<_Home> {
                                       : null,
                                   key: const ValueKey('edit-workspace'),
                                 ),
+                                if (widget.browser.supportsDownloadSettings)
+                                  _button(
+                                    Icons.folder_open_outlined,
+                                    '下载目录',
+                                    initialSynced
+                                        ? () => _act('downloadSettings')
+                                        : null,
+                                    key: const ValueKey('download-settings'),
+                                  ),
                                 _button(
                                   Icons.help_outline,
                                   '使用指南',

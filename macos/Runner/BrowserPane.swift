@@ -17,17 +17,21 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
   private var downloadRecords: [ObjectIdentifier: DownloadRecord] = [:]
   private var downloadNotices: [UUID:String] = [:]
   private let downloadDirectory: URL?
+  private let downloadPreferences: UserDefaults
+  private static let downloadFolderKey = "downloadFolder.v1"
+  private var downloadSettingsOpen = false
   private(set) var selected: UUID
   var changed: (([String:Any])->Void)?
   private var observations: [ObjectIdentifier:[NSKeyValueObservation]] = [:]
 
   // Test harness may provide fresh UUIDs and a loopback fixture; production uses defaults.
-  init(identifiers: [UUID] = BrowserPane.stores, initialURL: URL = BrowserPane.home, downloadDirectory: URL? = nil) {
+  init(identifiers: [UUID] = BrowserPane.stores, initialURL: URL = BrowserPane.home, downloadDirectory: URL? = nil, downloadPreferences: UserDefaults = .standard) {
     precondition(!identifiers.isEmpty && Set(identifiers).count == identifiers.count)
     self.selected = identifiers[0]
     self.identifiers = identifiers
     self.initialURL = initialURL
     self.downloadDirectory = downloadDirectory
+    self.downloadPreferences = downloadPreferences
     super.init(frame: .zero)
     wantsLayer = true
     layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
@@ -235,19 +239,96 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     publish()
   }
 
-  // User-triggered downloads go to a dedicated folder. Never overwrite or open
-  // a downloaded file, and report the result to its originating workspace.
+  // Preferences belong to the app, not to an individual website/account.
+  // The shipped app is not sandboxed; a user-selected local folder persists
+  // as a path and normal macOS filesystem permissions still apply.
+  func defaultDownloadFolder() throws -> URL {
+    if let folder=downloadDirectory { return folder }
+    guard let base=FileManager.default.urls(for:.downloadsDirectory,in:.userDomainMask).first else {
+      throw CocoaError(.fileNoSuchFile)
+    }
+    return base.appendingPathComponent("Muse Deck Tabs",isDirectory:true)
+  }
+
+  func currentDownloadFolder() throws -> URL {
+    if let path=downloadPreferences.string(forKey:Self.downloadFolderKey), path.hasPrefix("/") {
+      return URL(fileURLWithPath:path,isDirectory:true)
+    }
+    return try defaultDownloadFolder()
+  }
+
+  func setDownloadFolder(_ folder:URL?) throws {
+    if let folder=folder {
+      var directory:ObjCBool=false
+      guard folder.isFileURL,
+            FileManager.default.fileExists(atPath:folder.path,isDirectory:&directory),
+            directory.boolValue, FileManager.default.isWritableFile(atPath:folder.path) else {
+        throw CocoaError(.fileWriteNoPermission)
+      }
+      downloadPreferences.set(folder.standardizedFileURL.path,forKey:Self.downloadFolderKey)
+    } else {
+      downloadPreferences.removeObject(forKey:Self.downloadFolderKey)
+    }
+  }
+
+  func showDownloadSettings(completion:@escaping ()->Void) {
+    guard !downloadSettingsOpen, let window=window else { completion(); return }
+    downloadSettingsOpen=true
+    let store=selected
+    let alert=NSAlert()
+    alert.messageText="下载目录"
+    alert.informativeText="当前保存位置：\n\((try? currentDownloadFolder().path) ?? "系统下载目录")\n\n适用于所有工作区。已保存的文件不会移动。"
+    alert.addButton(withTitle:"选择文件夹…")
+    alert.addButton(withTitle:"恢复默认")
+    alert.addButton(withTitle:"取消")
+    func finish(_ notice:String?=nil) {
+      if let notice=notice { self.downloadNotices[store]=notice; self.publish() }
+      self.downloadSettingsOpen=false
+      completion()
+    }
+    alert.beginSheetModal(for:window) { response in
+      if response == .alertSecondButtonReturn {
+        do { try self.setDownloadFolder(nil); finish("已恢复默认下载目录。") }
+        catch { finish("无法恢复下载目录，请重试。") }
+      } else if response == .alertFirstButtonReturn {
+        DispatchQueue.main.async {
+          let picker=NSOpenPanel()
+          picker.title="选择下载文件夹"
+          picker.prompt="使用此文件夹"
+          picker.canChooseFiles=false
+          picker.canChooseDirectories=true
+          picker.allowsMultipleSelection=false
+          picker.canCreateDirectories=true
+          if let directory=try? self.currentDownloadFolder(), FileManager.default.fileExists(atPath:directory.path) {
+            picker.directoryURL=directory
+          } else {
+            picker.directoryURL=FileManager.default.urls(for:.downloadsDirectory,in:.userDomainMask).first
+          }
+          picker.beginSheetModal(for:window) { result in
+            guard result == .OK, let folder=picker.url else { finish(); return }
+            do {
+              try self.setDownloadFolder(folder)
+              finish("下载目录已更新：\(folder.path)")
+            } catch { finish("无法使用此文件夹，原下载目录未更改。") }
+          }
+        }
+      } else { finish() }
+    }
+  }
+
+  // Never create a missing custom folder (for example, a disconnected drive).
+  // Never overwrite or open a downloaded file; report the actual destination.
   private func destination(_ suggested:String) throws -> URL {
     let fm=FileManager.default
-    let folder:URL
-    if let testFolder=downloadDirectory { folder=testFolder }
-    else {
-      guard let base=fm.urls(for:.downloadsDirectory,in:.userDomainMask).first else {
+    let folder=try currentDownloadFolder()
+    if downloadPreferences.string(forKey:Self.downloadFolderKey) != nil {
+      var directory:ObjCBool=false
+      guard fm.fileExists(atPath:folder.path,isDirectory:&directory), directory.boolValue else {
         throw CocoaError(.fileNoSuchFile)
       }
-      folder=base.appendingPathComponent("Muse Deck Tabs",isDirectory:true)
+    } else {
+      try fm.createDirectory(at:folder,withIntermediateDirectories:true)
     }
-    try fm.createDirectory(at:folder,withIntermediateDirectories:true)
     let raw=URL(fileURLWithPath:suggested).lastPathComponent
     let clean=raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && $0 != "/" && $0 != "\\" }
     let filename=String(String.UnicodeScalarView(clean)).trimmingCharacters(in:.whitespacesAndNewlines)
@@ -281,7 +362,7 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
 
   func downloadDidFinish(_ download:WKDownload) {
     if let rec=downloadRecords.removeValue(forKey:ObjectIdentifier(download)) {
-      downloadNotices[rec.store]="已保存：\(rec.destination?.lastPathComponent ?? "文件") · 下载/Muse Deck Tabs"
+      downloadNotices[rec.store]="已保存：\(rec.destination?.lastPathComponent ?? "文件") · \(rec.destination?.deletingLastPathComponent().path ?? "下载目录")"
     }
     downloads.removeAll { $0 === download }
     publish()

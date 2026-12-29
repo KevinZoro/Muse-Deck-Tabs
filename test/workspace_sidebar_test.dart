@@ -51,6 +51,10 @@ class MemoryCatalog implements WorkspaceCatalog {
 }
 
 class MemoryBrowser extends CatalogBrowser {
+  final bool downloadSettings;
+  MemoryBrowser({this.downloadSettings = false});
+  @override
+  bool get supportsDownloadSettings => downloadSettings;
   PaneState _state = const PaneState();
   int surfaces = 0;
   final calls = <String>[], started = <String>{};
@@ -95,6 +99,18 @@ class MemoryBrowser extends CatalogBrowser {
 }
 
 void main() {
+  testWidgets('Download directory action is available only where supported', (t) async {
+    await t.binding.setSurfaceSize(const Size(720, 480));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final browser = MemoryBrowser(downloadSettings: true);
+    await t.pumpWidget(WorkspaceApp(catalog: MemoryCatalog(), browser: browser));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('download-settings')));
+    await t.pumpAndSettle();
+    expect(browser.calls.last, 'downloadSettings');
+    expect(browser.surfaces, 1);
+    expect(t.takeException(), isNull);
+  });
   testWidgets(
       'Five default entries; add, rename, edit, move, switch without reload',
       (t) async {
