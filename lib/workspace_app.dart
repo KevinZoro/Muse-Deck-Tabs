@@ -72,7 +72,7 @@ class PaneState {
 abstract class CatalogBrowser extends ChangeNotifier {
   PaneState get state;
   String get engineName => 'WebKit';
-  String get versionLabel => '2.2.3';
+  String get versionLabel => '2.2.4';
   String get engineHelp => '内嵌的是 macOS WebKit，不是 Chrome。';
   bool get supportsDownloadSettings => false;
   Widget surface(VoidCallback ready);
@@ -491,7 +491,8 @@ class _HomeState extends State<_Home> {
   Widget build(BuildContext c) {
     final e = current,
         local = pane.storeId == selected,
-        nav = initialSynced && loaded && local;
+        nav = initialSynced && loaded && local,
+        useMeta = Theme.of(c).platform == TargetPlatform.macOS;
     return Scaffold(
       body: CallbackShortcuts(
         bindings: {
@@ -508,13 +509,22 @@ class _HomeState extends State<_Home> {
                 LogicalKeyboardKey.digit8,
                 LogicalKeyboardKey.digit9,
               ][i],
-              meta: true,
+              meta: useMeta,
+              control: !useMeta,
             ): () {
               if (i < entries.length) _select(entries[i]);
             },
-          const SingleActivator(LogicalKeyboardKey.keyL, meta: true): () =>
+          SingleActivator(
+            LogicalKeyboardKey.keyL,
+            meta: useMeta,
+            control: !useMeta,
+          ): () =>
               addressFocus.requestFocus(),
-          const SingleActivator(LogicalKeyboardKey.keyR, meta: true): () =>
+          SingleActivator(
+            LogicalKeyboardKey.keyR,
+            meta: useMeta,
+            control: !useMeta,
+          ): () =>
               _act('reload'),
         },
         child: Focus(

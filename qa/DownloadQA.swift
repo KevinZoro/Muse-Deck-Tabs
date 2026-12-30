@@ -52,6 +52,18 @@ import WebKit
       fatalError("Accepted a file instead of a folder")
     } catch {}
     guard try pane.currentDownloadFolder().standardizedFileURL == custom.standardizedFileURL else {fatalError("Invalid folder replaced preference")}
+    // Missing custom folder must keep specific permission/folder error notice.
+    let missing=root.appendingPathComponent("removed-drive",isDirectory:true)
+    try FileManager.default.createDirectory(at:missing,withIntermediateDirectories:true)
+    try pane.setDownloadFolder(missing)
+    try FileManager.default.removeItem(at:missing)
+    try await view.evaluateJavaScript("blobDownload()")
+    try await wait { (pane.snapshot()["notice"] as? String ?? "").contains("无法写入下载目录") }
+    try await Task.sleep(nanoseconds:300_000_000)
+    guard (pane.snapshot()["notice"] as? String ?? "").contains("无法写入下载目录") else {
+      fatalError("Download destination error notice was overwritten: \(pane.snapshot()["notice"] ?? "")")
+    }
+    print("PASS missing custom folder preserves destination error notice")
     try pane.setDownloadFolder(nil)
     guard try recreated.currentDownloadFolder().standardizedFileURL == root.standardizedFileURL else {fatalError("Default not restored")}
     try await view.evaluateJavaScript("blobDownload()")

@@ -1,4 +1,4 @@
-# Muse Deck Tabs 2.2.3 · 可扩展独立工作区
+# Muse Deck Tabs 2.2.4 · 可扩展独立工作区
 
 在一个桌面应用里管理多个独立的 Muse 工作区，切换时保留各自网页与登录会话。
 
@@ -6,12 +6,12 @@
 
 ![Muse Deck Tabs macOS 实机操作：在独立工作区间切换](docs/media/muse-deck-switching.gif)
 
-*macOS 2.2 实机录屏，展示同一个窗口内切换多个工作区。为保护隐私，网页会话内容及个人资料已遮挡。最新版 2.2.3 保留同样的侧栏布局，修复了新增工作区后切换失灵的问题。*
+*macOS 2.2 实机录屏，展示同一个窗口内切换多个工作区。为保护隐私，网页会话内容及个人资料已遮挡。最新版 2.2.4 保留同样的侧栏布局，修复了网页上传文件点击无反应、视频全屏不可用与下载权限提示被覆盖等问题。*
 
 [查看静态实机截图](docs/media/muse-deck-screenshot.png) · [下载最新版](#下载--downloads)
 
 ## 如何使用
-使用下方构建命令生成 `Muse Deck Tabs.app`。如已运行旧版 Muse Deck Tabs 2.0，请先退出旧版，再启动 2.2.3。两版使用相同的应用标识，以保留已有的 WebKit 登录资料；旧版文件未覆盖。本地应用面向 Apple Silicon 和 macOS 14 及以上。
+使用下方构建命令生成 `Muse Deck Tabs.app`。如已运行旧版 Muse Deck Tabs 2.0，请先退出旧版，再启动 2.2.4。两版使用相同的应用标识，以保留已有的 WebKit 登录资料；旧版文件未覆盖。本地应用面向 Apple Silicon 和 macOS 14 及以上。
 
 - **左侧切换**：首次选某个工作区时，网页在同一个 App 内加载。手动登录相应 Muse 账号。切换工作区仅隐藏/显示原 WKWebView，不主动重新加载。
 - **新增**：点左侧「新增」生成新的独立工作区，可按需要增加，不限默认五个。初次打开需手动登录相应账号。
@@ -19,7 +19,7 @@
 - **改名**：双击左侧名称或点击铅笔，直接编辑；Enter/勾号保存、Esc/叉号取消。工具栏调整按钮仍能编辑名称、用途、手动任务状态与手记。新增后直接进入新网页，左侧可自由切换。编辑未保存的资料暂存在本次应用会话内，返回编辑可继续；保存后持久化，取消则舍弃草稿。
 - **状态点**：灰色未打开、琥珀色加载中、绿色已成功加载、红色加载失败；绿色表示网页就绪，并不判断账号是否登录。切换回已加载的工作区不会主动刷新。
 - **折叠**：左侧顶部双箭头收起工作区栏；数据数量较多时侧栏可独立滚动。窄窗口自动折叠。
-- **下载文件**：内嵌网页点击下载或保存文件后，默认保存到当前用户的系统下载目录下的 Muse Deck Tabs 子目录。点击顶部文件夹图标「下载目录」可选择任意有写权限的目录或恢复默认；设置在当前 Mac 上持久保存，所有工作区共用。同名文件自动加序号，底部显示实际保存位置。
+- **上传与下载文件**：支持网页内点击上传单文件、多文件及文件夹（`webkitdirectory`），弹出系统原生文件选择面板；支持网页 HTML5 视频/元素全屏。内嵌网页点击下载或保存文件后，默认保存到当前用户的系统下载目录下的 Muse Deck Tabs 子目录。点击顶部文件夹图标「下载目录」可选择任意有写权限的目录或恢复默认；设置在当前 Mac 上持久保存，所有工作区共用。同名文件自动加序号，底部显示实际保存位置。
 - **完整 Chrome 备用**：内嵌的是 macOS WebKit，不是 Chrome。若网站或身份提供商不支持内嵌登录，点击右上「Chrome」打开同编号的完整 Chrome 独立窗口，需要另行登录。不会搬运登录信息，不会绕过网站限制。
 
 ## 数据兼容性和安全
@@ -30,8 +30,10 @@
 - 不访问账户密码、既有浏览器 Cookie 或聊天内容，手记请勿保存密码和验证码。
 - 如果清单损坏，程序会提示读取失败且不覆盖原资料。
 
-## 原生构建
-本机 Flutter 3.44.2/Xcode 27.3。运行 `bash build-mac.command`；在 Apple Silicon 上使用 Flutter 自带的 Xcode 架构参数解决当前多架构 lipo 验证兼容问题，未修改全局 SDK。生成的本地 ad-hoc 签名 App 未作为公开公证发行。
+## 原生构建与发布规范
+本机 Flutter 3.44.2/Xcode 27.3。本地构建运行 `bash build-mac.command`；在 Apple Silicon 上使用 Flutter 自带的 Xcode 架构参数解决当前多架构 lipo 验证兼容问题，未修改全局 SDK。生成的本地 ad-hoc 签名 App 未作为公开公证发行。
+
+标准研发、测试回归与 GitHub Release 发版流程见 [CONTRIBUTING.md](CONTRIBUTING.md)（macOS 一键发布脚本见 [scripts/release-mac.sh](scripts/release-mac.sh)）。
 
 ## 实测范围
 - 24 项 Flutter 逻辑/组件回归通过；其中验证 16 个工作区新增、重启持久化、重命名、拖拽与按钮排序、侧栏独立滚动、折叠、窗口缩放、连续新增、编辑草稿切换保留及安全拒绝错误清单。
@@ -57,7 +59,7 @@ Android 可通过 AndroidX WebKit 的 MULTI_PROFILE / WebViewCompat.setProfile �
 
 👉 **[前往 GitHub Releases 下载已打包的应用](https://github.com/KevinZoro/Muse-Deck-Tabs/releases)**
 
-- **macOS 2.2.3**：[直接下载 Apple Silicon ZIP](https://github.com/KevinZoro/Muse-Deck-Tabs/releases/download/v2.2.3-macos/Muse-Deck-Tabs-2.2.3-macOS-arm64.zip) · [SHA-256](https://github.com/KevinZoro/Muse-Deck-Tabs/releases/download/v2.2.3-macos/Muse-Deck-Tabs-2.2.3-macOS-arm64.zip.sha256)（macOS 14+，修复新增后侧栏切换失灵）。解压后打开 `.app`；预览版暂未经过 Apple 公证。最新 macOS 源码见 [2.2.3 标签](https://github.com/KevinZoro/Muse-Deck-Tabs/tree/v2.2.3-macos)。
-- **Windows 2.3 预览版**：[直接下载 Windows x64 ZIP](https://github.com/KevinZoro/Muse-Deck-Tabs/releases/download/v2.3.0-windows/Muse-Deck-Tabs-2.3-windows-x64.zip)。解压整个文件夹后运行 `MuseDeckTabs.exe`，不要只复制 EXE；本次 macOS 2.2.3 修复尚未发布为 Windows 构建。
+- **macOS 2.2.4**：[直接下载 Apple Silicon ZIP](https://github.com/KevinZoro/Muse-Deck-Tabs/releases/download/v2.2.4-macos/Muse-Deck-Tabs-2.2.4-macOS-arm64.zip) · [SHA-256](https://github.com/KevinZoro/Muse-Deck-Tabs/releases/download/v2.2.4-macos/Muse-Deck-Tabs-2.2.4-macOS-arm64.zip.sha256)（macOS 14+，修复网页上传无反应、启用视频全屏、修复下载目录异常提示被覆盖及弹窗上限提示）。解压后打开 `.app`；预览版暂未经过 Apple 公证。最新 macOS 源码见 [2.2.4 标签](https://github.com/KevinZoro/Muse-Deck-Tabs/tree/v2.2.4-macos)。
+- **Windows 2.3 预览版**：[直接下载 Windows x64 ZIP](https://github.com/KevinZoro/Muse-Deck-Tabs/releases/download/v2.3.0-windows/Muse-Deck-Tabs-2.3-windows-x64.zip)。解压整个文件夹后运行 `MuseDeckTabs.exe`，不要只复制 EXE；最新跨平台修复（含 Windows `Ctrl` 快捷键适配）将在下一次 Windows Release 发布。
 
 每个 Release 提供对应版本、适用系统及测试说明；如附有 SHA-256 校验文件，请先核对下载包。

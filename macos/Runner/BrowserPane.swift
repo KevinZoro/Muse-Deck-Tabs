@@ -13,28 +13,37 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
   private var errors: [UUID:String] = [:]
   private var loadedViews = Set<ObjectIdentifier>()
   private var downloads: [WKDownload] = []
-  private struct DownloadRecord { let store: UUID; var destination: URL? }
+  private struct DownloadRecord { let store: UUID; var destination: URL?; var customError = false }
   private var downloadRecords: [ObjectIdentifier: DownloadRecord] = [:]
   private var downloadNotices: [UUID:String] = [:]
   private let downloadDirectory: URL?
   private let downloadPreferences: UserDefaults
   private static let downloadFolderKey = "downloadFolder.v1"
   private var downloadSettingsOpen = false
+  typealias OpenPanelPresenter = (NSOpenPanel, NSWindow?, @escaping ([URL]?) -> Void) -> Void
+  private let openPanelPresenter: OpenPanelPresenter
   private(set) var selected: UUID
   var changed: (([String:Any])->Void)?
   private var observations: [ObjectIdentifier:[NSKeyValueObservation]] = [:]
 
   // Test harness may provide fresh UUIDs and a loopback fixture; production uses defaults.
-  init(identifiers: [UUID] = BrowserPane.stores, initialURL: URL = BrowserPane.home, downloadDirectory: URL? = nil, downloadPreferences: UserDefaults = .standard) {
+  init(identifiers: [UUID] = BrowserPane.stores, initialURL: URL = BrowserPane.home, downloadDirectory: URL? = nil, downloadPreferences: UserDefaults = .standard, openPanelPresenter: OpenPanelPresenter? = nil) {
     precondition(!identifiers.isEmpty && Set(identifiers).count == identifiers.count)
     self.selected = identifiers[0]
     self.identifiers = identifiers
     self.initialURL = initialURL
     self.downloadDirectory = downloadDirectory
     self.downloadPreferences = downloadPreferences
+    self.openPanelPresenter = openPanelPresenter ?? BrowserPane.defaultOpenPanelPresenter
     super.init(frame: .zero)
     wantsLayer = true
     layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+  }
+  private static func defaultOpenPanelPresenter(_ panel:NSOpenPanel, in window:NSWindow?, completion:@escaping ([URL]?)->Void) {
+    guard let window=window else { completion(nil); return }
+    panel.beginSheetModal(for:window) { response in
+      completion(response == .OK && !panel.urls.isEmpty ? panel.urls : nil)
+    }
   }
   required init?(coder: NSCoder) { fatalError("Not used") }
   var current: WKWebView? { viewStacks[selected]?.last }
@@ -46,6 +55,7 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     if configuration == nil {
       config.websiteDataStore = WKWebsiteDataStore(forIdentifier: i)
     }
+    config.preferences.isElementFullscreenEnabled = true
     let view = WKWebView(frame:.zero, configuration:config)
     view.navigationDelegate = self
     view.uiDelegate = self
@@ -196,7 +206,10 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
   // The WebKit-provided configuration preserves normal window.opener semantics.
   // Do not open popups in the system browser or another workspace's data store.
   func webView(_ webView: WKWebView, createWebViewWith configuration:WKWebViewConfiguration, for navigationAction:WKNavigationAction, windowFeatures:WKWindowFeatures)->WKWebView? {
-    guard let i=index(webView), viewStacks[i,default:[]].count<4 else { return nil }
+    guard let i=index(webView) else { return nil }
+    guard viewStacks[i,default:[]].count<4 else {
+      issue(i,"当前工作区弹窗数量已达上限（3 个），请先关闭部分弹窗。"); return nil
+    }
     guard configuration.websiteDataStore.identifier == i else {
       issue(i,"无法安全地在当前工作区打开此弹窗。请使用完整 Chrome。"); return nil
     }
@@ -222,6 +235,22 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     let field=NSTextField(frame:NSRect(x:0,y:0,width:260,height:26)); field.stringValue=defaultText ?? ""
     a.accessoryView=field; a.addButton(withTitle:"确定"); a.addButton(withTitle:"取消")
     if let w=window { a.beginSheetModal(for:w) { completionHandler($0 == .alertFirstButtonReturn ? field.stringValue:nil) } } else { completionHandler(nil) }
+  }
+  // Ordinary WebKit file upload pickers remain explicitly user-controlled.
+  func webView(_ webView:WKWebView, runOpenPanelWith parameters:WKOpenPanelParameters, initiatedByFrame frame:WKFrameInfo, completionHandler:@escaping ([URL]?)->Void) {
+    let panel=NSOpenPanel()
+    panel.canChooseFiles = !parameters.allowsDirectories
+    panel.canChooseDirectories = parameters.allowsDirectories
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+    panel.resolvesAliases = true
+    openPanelPresenter(panel, webView.window ?? window, completionHandler)
+  }
+  // Camera and microphone access are not granted inside embedded workspaces.
+  func webView(_ webView:WKWebView, requestMediaCapturePermissionFor origin:WKSecurityOrigin, initiatedByFrame frame:WKFrameInfo, type:WKMediaCaptureType, decisionHandler:@escaping (WKPermissionDecision)->Void) {
+    if let i=index(webView) {
+      issue(i,"内嵌浏览器未启用麦克风或摄像头权限；如需使用请点击右上「Chrome」。")
+    }
+    decisionHandler(.deny)
   }
   func webView(_ webView:WKWebView, navigationAction:WKNavigationAction, didBecome download:WKDownload) { register(download, from:webView) }
   func webView(_ webView:WKWebView, navigationResponse:WKNavigationResponse, didBecome download:WKDownload) { register(download, from:webView) }
@@ -355,7 +384,9 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
       publish()
       completionHandler(url)
     } catch {
-      downloadNotices[rec.store]="无法写入下载目录，请检查权限。"
+      rec.customError=true
+      downloadRecords[key]=rec
+      downloadNotices[rec.store]="无法写入下载目录，请检查权限或目录是否存在。"
       publish();completionHandler(nil)
     }
   }
@@ -369,7 +400,7 @@ final class BrowserPane: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
   }
 
   func download(_ download:WKDownload, didFailWithError error:Error, resumeData:Data?) {
-    if let rec=downloadRecords.removeValue(forKey:ObjectIdentifier(download)) {
+    if let rec=downloadRecords.removeValue(forKey:ObjectIdentifier(download)), !rec.customError {
       downloadNotices[rec.store]="下载失败或取消，请重试。"
     }
     downloads.removeAll { $0 === download }

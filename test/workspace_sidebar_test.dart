@@ -402,4 +402,25 @@ void main() {
     expect(b.calls, isEmpty);
     expect(c.launches, isEmpty);
   });
+
+  testWidgets(
+    'Keyboard shortcuts adapt to Ctrl on Windows',
+    (t) async {
+      final c = MemoryCatalog(), b = MemoryBrowser();
+      await t.pumpWidget(WorkspaceApp(catalog: c, browser: b));
+      await t.pumpAndSettle();
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(b.state.storeId, c.entries[1].webId);
+      final reloadsBefore = b.calls.where((e) => e == 'reload').length;
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(b.calls.where((e) => e == 'reload').length, reloadsBefore + 1);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 }

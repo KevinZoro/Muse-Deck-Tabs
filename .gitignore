@@ -12,6 +12,7 @@ coverage/
 .DS_Store
 **/xcuserdata/
 **/Flutter/ephemeral/
+macos/Flutter/GeneratedPluginRegistrant.swift
 **/Pods/
 *.app/
 *.dmg

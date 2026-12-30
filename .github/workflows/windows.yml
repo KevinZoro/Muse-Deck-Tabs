@@ -4,6 +4,8 @@ on:
     branches:
       - feature/windows-webview2
       - main
+    tags:
+      - 'v*-windows'
     paths:
       - 'windows_app/**'
       - 'lib/**'
@@ -20,8 +22,27 @@ jobs:
   windows-x64:
     runs-on: windows-latest
     timeout-minutes: 25
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      zip_name: ${{ steps.meta.outputs.zip_name }}
     steps:
       - uses: actions/checkout@v4
+      - name: Resolve and verify Windows version
+        id: meta
+        shell: pwsh
+        run: |
+          $line = Select-String -Path "windows_app/pubspec.yaml" -Pattern '^version:\s*([^+\s]+)'
+          if (-not $line) { throw "Cannot parse version from windows_app/pubspec.yaml" }
+          $ver = $line.Matches[0].Groups[1].Value
+          $zipName = "Muse-Deck-Tabs-$ver-windows-x64.zip"
+          if ($env:GITHUB_REF -like "refs/tags/v*-windows") {
+            $expected = "refs/tags/v$ver-windows"
+            if ($env:GITHUB_REF -ne $expected) {
+              throw "Tag $($env:GITHUB_REF) does not match windows_app/pubspec.yaml ($expected)"
+            }
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - name: Install pinned Flutter SDK
         shell: pwsh
         run: |
@@ -43,7 +64,7 @@ jobs:
       - name: Build portable Windows release
         working-directory: windows_app
         run: flutter build windows --release --no-pub
-      - name: Package complete release directory
+      - name: Package complete release directory and SHA-256
         working-directory: windows_app
         shell: pwsh
         run: |
@@ -52,15 +73,50 @@ jobs:
           if (!(Test-Path "$release/flutter_windows.dll")) { throw "Flutter runtime missing" }
           Copy-Item "../LICENSE" "$release/LICENSE"
           Copy-Item README.md "$release/README.md"
-          Compress-Archive -Path "$release/*" -DestinationPath "$env:RUNNER_TEMP/Muse-Deck-Tabs-2.3-windows-x64.zip" -Force
+          $zipName = "${{ steps.meta.outputs.zip_name }}"
+          $zipPath = "$env:RUNNER_TEMP/$zipName"
+          $shaPath = "$zipPath.sha256"
+          Compress-Archive -Path "$release/*" -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash.ToLowerInvariant()
+          "$hash  $zipName" | Out-File -FilePath $shaPath -Encoding ascii -NoNewline
       - name: Upload Windows package
         uses: actions/upload-artifact@v4
         with:
-          name: Muse-Deck-Tabs-2.3-windows-x64
-          path: ${{ runner.temp }}/Muse-Deck-Tabs-2.3-windows-x64.zip
+          name: Muse-Deck-Tabs-${{ steps.meta.outputs.version }}-windows-x64
+          path: |
+            ${{ runner.temp }}/${{ steps.meta.outputs.zip_name }}
+            ${{ runner.temp }}/${{ steps.meta.outputs.zip_name }}.sha256
           if-no-files-found: error
           retention-days: 14
       - name: Native WebView2 synthetic isolation test
         timeout-minutes: 8
         working-directory: windows_app
         run: flutter test integration_test/webview2_isolation_test.dart -d windows --reporter expanded
+
+  publish-release:
+    needs: windows-x64
+    if: startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-windows')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Muse-Deck-Tabs-${{ needs.windows-x64.outputs.version }}-windows-x64
+          path: release-assets
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER="${{ needs.windows-x64.outputs.version }}"
+          ZIP="release-assets/${{ needs.windows-x64.outputs.zip_name }}"
+          SHA="${ZIP}.sha256"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" "$SHA" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$ZIP" "$SHA" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Muse Deck Tabs ${VER} (Windows x64)" \
+              --generate-notes
+          fi
